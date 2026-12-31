@@ -36,7 +36,7 @@ def enable():
     """Apply only our two settings; restore runtime and our file on failure."""
     with exclusive_lock(INSTALL_LOCK):
         if CONFIG_PATH.is_symlink():
-            raise ValidationError(f'BBR 配置是符号链接，已停止写入：{CONFIG_PATH}')
+            raise ValidationError(f'BBR config path is a symlink; write aborted: {CONFIG_PATH}')
         previous_file = CONFIG_PATH.read_bytes() if CONFIG_PATH.exists() else None
         previous_mode = stat.S_IMODE(CONFIG_PATH.stat().st_mode) if previous_file is not None else None
         previous = {key: _read(key) for key in (QDISC, CONGESTION)}
@@ -45,13 +45,12 @@ def enable():
             if modprobe:
                 subprocess.run([modprobe, 'tcp_bbr'], capture_output=True, timeout=10)
             if 'bbr' not in _read(AVAILABLE).split():
-                raise ValidationError('当前内核不支持 BBR，或无法加载 tcp_bbr 模块；未修改网络参数。'
-                                      '请使用支持 BBR 的宿主机内核，容器内可能无法启用')
+                raise ValidationError('Current kernel does not support BBR or cannot load tcp_bbr; network settings unchanged. Use a host kernel with BBR support (containers may restrict this)')
         try:
             _set(QDISC, 'fq')
             _set(CONGESTION, 'bbr')
             if _read(QDISC) != 'fq' or not enabled():
-                raise ValidationError('内核未应用 fq / bbr 参数')
+                raise ValidationError('Kernel did not apply fq / bbr parameters')
             atomic_write(CONFIG_PATH, CONFIG)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             failures = []
@@ -59,7 +58,7 @@ def enable():
                 try:
                     _set(key, value)
                     if _read(key) != value:
-                        raise ValidationError('运行参数未恢复')
+                        raise ValidationError('Runtime parameter not restored')
                 except (OSError, ValueError, subprocess.SubprocessError):
                     failures.append(key)
             try:
@@ -71,5 +70,5 @@ def enable():
             except (OSError, ValueError):
                 failures.append(str(CONFIG_PATH))
             if failures:
-                raise ValidationError('开启 BBR 失败，部分恢复未完成，请手动检查：' + '、'.join(failures)) from error
-            raise ValidationError('开启 BBR 失败，已恢复原有运行参数和配置；请检查内核支持、权限及磁盘空间') from error
+                raise ValidationError('Failed to enable BBR and rollback was incomplete; inspect manually: ' + ', '.join(failures)) from error
+            raise ValidationError('Failed to enable BBR; restored previous runtime settings and config. Check kernel support, permissions, and disk space') from error

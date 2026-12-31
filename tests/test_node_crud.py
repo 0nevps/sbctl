@@ -36,11 +36,11 @@ class NodeCrudTests(unittest.TestCase):
                 result = self.action(3, ['1', '', str(port), '', domain, ''])
             self.assertIn(f'(http.host eq "{domain}" and not starts_with('
                           'http.request.uri.path, "/.well-known/acme-challenge/"))', result)
-            self.assertIn(f'Rewrite port（回源端口）：{port}', result)
-            self.assertIn('橙云', result)
-            self.assertIn('不要强制跳转 HTTPS', result)
-            self.assertIn('公网 TCP 80', result)
-            self.assertIn('续期', result)
+            self.assertIn(f'Rewrite port: {port}', result)
+            self.assertIn('orange-cloud', result)
+            self.assertIn('Do not force HTTPS redirect', result)
+            self.assertIn('public TCP port 80', result)
+            self.assertIn('renewal', result)
         node = next(iter(self.store.read()['inbounds'].values()))
         self.assertEqual('public.example', node['settings']['public_host'])
         self.assertEqual('new.example', node['settings']['server_name'])
@@ -93,9 +93,9 @@ class NodeCrudTests(unittest.TestCase):
                 with patch('builtins.input', side_effect=answers) as reader, \
                      contextlib.redirect_stdout(io.StringIO()):
                     node_action(2, self.manager, self.engine)
-                expected_prompt = '公网 IP 或域名' + (f' [{default}]' if default else '')
+                expected_prompt = 'Public IP or domain' + (f' [{default}]' if default else '')
                 self.assertEqual(expected_prompt, reader.call_args_list[3].args[0].splitlines()[0])
-                expected_cert_prompt = '证书域名' if answer == '' else f'证书域名 [{expected}]'
+                expected_cert_prompt = 'Certificate domain' if answer == '' else f'Certificate domain [{expected}]'
                 self.assertEqual(expected_cert_prompt, reader.call_args_list[4].args[0].splitlines()[0])
                 node = next(node for node in self.store.read()['inbounds'].values()
                             if node['settings']['port'] == port)
@@ -110,8 +110,8 @@ class NodeCrudTests(unittest.TestCase):
                 self.assertEqual({}, self.store.read()['inbounds'])
         # Invalid domain or hop_range warns and allows retrying in place without restarting the form.
         output = self.action(2, ['2', '', '', '', '203.0.113.10', 'ok.example', '30000-20000', '20000-30000'])
-        self.assertIn('不能填写 IP 地址', output)
-        self.assertIn('递增的端口', output)
+        self.assertIn('not an IP address', output)
+        self.assertIn('ascending ports', output)
         saved = next(iter(self.store.read()['inbounds'].values()))
         self.assertEqual('ok.example', saved['settings']['server_name'])
         self.assertEqual('20000-30000', saved['settings']['hop_range'])
@@ -123,7 +123,7 @@ class NodeCrudTests(unittest.TestCase):
         with patch('builtins.input', side_effect=['2', '', '', 'Hy2.Example.COM', '']) as reader, \
              contextlib.redirect_stdout(io.StringIO()):
             node_action(3, self.manager, self.engine)
-        self.assertEqual('证书域名', reader.call_args_list[3].args[0].splitlines()[0])
+        self.assertEqual('Certificate domain', reader.call_args_list[3].args[0].splitlines()[0])
         self.assertEqual('hy2.example.com', self.store.read()['inbounds'][iid]['settings']['server_name'])
 
     def test_cancel_and_invalid_add_leave_no_partial_node(self):
@@ -148,14 +148,14 @@ class NodeCrudTests(unittest.TestCase):
         self.assertNotIn('server_port', outbound)
         self.assertIn('@[2001:db8::1]:20000-30000/?', result['links'][0])
         shown = self.action(1, [])
-        self.assertIn('端口跳跃提示', shown)
+        self.assertIn('Port hopping tip', shown)
         self.assertIn('mport=20000-30000', shown)
         self.action(3, ['1', '', '', '', '-'])
         result = export_user(self.store.read(), uid)
         self.assertEqual(443, result['config']['outbounds'][1]['server_port'])
         self.assertNotIn('server_ports', result['config']['outbounds'][1])
         self.assertIn('@[2001:db8::1]:443?', result['links'][0])
-        self.assertNotIn('端口跳跃提示', self.action(1, []))
+        self.assertNotIn('Port hopping tip', self.action(1, []))
 
     def test_reality_add_asks_once_for_target_and_sni(self):
         with patch('sbctl.modules.node_manager.check_reality_target') as probe, \
@@ -163,7 +163,7 @@ class NodeCrudTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             node_action(2, self.manager, self.engine)
         prompts = '\n'.join(call.args[0] for call in reader.call_args_list)
-        self.assertEqual(1, prompts.count('REALITY 目标网站域名'))
+        self.assertEqual(1, prompts.count('REALITY target domain'))
         self.assertNotIn('SNI', prompts)
         node = next(iter(self.store.read()['inbounds'].values()))
         self.assertEqual('target.example', node['settings']['handshake'])
@@ -235,7 +235,7 @@ class NodeCrudTests(unittest.TestCase):
         self.manager.grant(uid, iid)
         self.manager.bind(uid, iid, None)
         before = self.store.read()
-        with self.assertRaisesRegex(ValueError, '协议不可修改'):
+        with self.assertRaisesRegex(ValueError, 'protocol cannot be changed'):
             configure(self.manager, self.engine, iid, {}, protocol='cloudflare_ws')
         self.assertEqual(before, self.store.read())
         self.action(3, ['1', '8443', '', '', ''])
@@ -267,15 +267,15 @@ class NodeCrudTests(unittest.TestCase):
                 node_action(1, self.manager, self.engine)
             self.assertIn(export_user(state, uid, iid)['links'][0], output.getvalue())
             self.assertNotIn(state['users'][disabled]['grants'][iid], output.getvalue())
-            self.assertIn('含连接密钥，请勿公开', output.getvalue())
-            self.assertIn('节点未配置完整', output.getvalue())
+            self.assertIn('Contains credentials; do not share publicly', output.getvalue())
+            self.assertIn('Node configuration incomplete', output.getvalue())
 
     def test_view_without_granted_users_has_no_link(self):
         self.action(2, ['2', '', '', 'node.example', '', ''])
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             node_action(1, self.manager, self.engine)
-        self.assertIn('无已启用的授权用户', output.getvalue())
+        self.assertIn('No enabled authorized users', output.getvalue())
         self.assertNotIn('hysteria2://', output.getvalue())
 
     def test_add_is_one_complete_transaction(self):

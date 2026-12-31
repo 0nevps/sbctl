@@ -7,7 +7,7 @@ PROTOCOLS = ('reality', 'hysteria2', 'cloudflare_ws', 'anytls', 'snell')
 
 def require(mapping, key, label):
     if key not in mapping:
-        raise ValidationError(f'找不到指定的{label}，请返回菜单重新选择')
+        raise ValidationError(f'Selected {label} was not found; return to the menu and choose again')
     return mapping[key]
 
 
@@ -17,7 +17,7 @@ class Manager:
 
     def set_direct_ipv4_only(self, enabled):
         if type(enabled) is not bool:
-            raise ValidationError('仅使用 IPv4 访问网络设置格式不正确，必须为 true（开启）或 false（关闭）')
+            raise ValidationError('IPv4-only outbound setting must be a boolean (true or false)')
         def change(state):
             state['direct_ipv4_only'] = enabled
         self.store.update(change)
@@ -35,21 +35,21 @@ class Manager:
         entry = {**validate_forward(values), 'id': forward_id}
         def change(state):
             records = state.get('forwards', {})
-            require(records, forward_id, '端口转发')
+            require(records, forward_id, 'port forward')
             records[forward_id] = entry
         self.store.update(change)
 
     def delete_forward(self, forward_id):
         def change(state):
             records = state.get('forwards', {})
-            require(records, forward_id, '端口转发')
+            require(records, forward_id, 'port forward')
             del records[forward_id]
         self.store.update(change)
 
     def add_inbound(self, name, protocol):
         if protocol not in PROTOCOLS:
-            raise ValidationError('节点协议不支持。请输入 reality、hysteria2、cloudflare_ws、anytls 或 snell')
-        entry = {'id': identifier(), 'name': text(name, '节点名称'), 'protocol': protocol}
+            raise ValidationError('Unsupported node protocol; choose reality, hysteria2, cloudflare_ws, anytls, or snell')
+        entry = {'id': identifier(), 'name': text(name, 'Node name'), 'protocol': protocol}
         def change(state):
             state['inbounds'][entry['id']] = entry
             return entry['id']
@@ -57,7 +57,7 @@ class Manager:
 
     def delete_inbound(self, inbound_id):
         def change(state):
-            require(state['inbounds'], inbound_id, '节点')
+            require(state['inbounds'], inbound_id, 'node')
             del state['inbounds'][inbound_id]
             for user in state['users'].values():
                 user['grants'].pop(inbound_id, None)
@@ -66,22 +66,22 @@ class Manager:
         self.store.update(change)
 
     def add_user(self, name):
-        name = text(name, '用户名')
+        name = text(name, 'Username')
         def change(state):
             if any(u['name'] == name for u in state['users'].values()):
-                raise ValidationError('这个用户名已存在，请换一个名称')
+                raise ValidationError('Username already exists; choose a different name')
             key = identifier()
             state['users'][key] = {'id': key, 'name': name, 'enabled': True, 'grants': {}}
             return key
         return self.store.update(change)
 
     def add_user_all(self, name):
-        name = text(name, '用户名')
+        name = text(name, 'Username')
         def change(state):
             if any(user['name'] == name for user in state['users'].values()):
-                raise ValidationError('这个用户名已存在，请换一个名称')
+                raise ValidationError('Username already exists; choose a different name')
             if not state['inbounds']:
-                raise ValidationError('暂无节点，请先到“节点管理 > 添加节点”添加节点')
+                raise ValidationError('No nodes available; add a node first in "Nodes > Add node"')
             uid = identifier()
             state['users'][uid] = {'id': uid, 'name': name, 'enabled': True,
                 'grants': {iid: credential(node['protocol']) for iid, node in state['inbounds'].items()}}
@@ -90,68 +90,68 @@ class Manager:
 
     def grant(self, user_id, inbound_id):
         def change(state):
-            user = require(state['users'], user_id, '用户')
-            inbound = require(state['inbounds'], inbound_id, '节点')
+            user = require(state['users'], user_id, 'user')
+            inbound = require(state['inbounds'], inbound_id, 'node')
             if inbound_id in user['grants']:
-                raise ValidationError('这个用户已经可以使用该节点，无需重复开通')
+                raise ValidationError('User already has access to this node')
             user['grants'][inbound_id] = credential(inbound['protocol'])
         self.store.update(change)
 
     def reset_credential(self, user_id, inbound_id):
         def change(state):
-            user = require(state['users'], user_id, '用户')
-            require(user['grants'], inbound_id, '节点使用权限')
-            inbound = require(state['inbounds'], inbound_id, '节点')
+            user = require(state['users'], user_id, 'user')
+            require(user['grants'], inbound_id, 'node grant')
+            inbound = require(state['inbounds'], inbound_id, 'node')
             user['grants'][inbound_id] = credential(inbound['protocol'])
         self.store.update(change)
 
     def set_enabled(self, user_id, enabled):
         if type(enabled) is not bool:
-            raise ValidationError('用户的启用设置格式不正确，必须为 true（启用）或 false（停用）')
+            raise ValidationError('User enabled flag must be a boolean (true or false)')
         def change(state):
-            require(state['users'], user_id, '用户')['enabled'] = enabled
+            require(state['users'], user_id, 'user')['enabled'] = enabled
         self.store.update(change)
 
     def revoke(self, user_id, inbound_id):
         def change(state):
-            grants = require(state['users'], user_id, '用户')['grants']
-            require(grants, inbound_id, '节点使用权限')
+            grants = require(state['users'], user_id, 'user')['grants']
+            require(grants, inbound_id, 'node grant')
             del grants[inbound_id]
             state['bindings'].pop(f'{user_id}:{inbound_id}', None)
         self.store.update(change)
 
     def delete_user(self, user_id):
         def change(state):
-            require(state['users'], user_id, '用户')
+            require(state['users'], user_id, 'user')
             del state['users'][user_id]
             state['bindings'] = {k: v for k, v in state['bindings'].items() if v['user_id'] != user_id}
         self.store.update(change)
 
     def save_egress(self, name, protocol, values, egress_id=None):
         profile = driver(protocol).validate(values)
-        name = text(name, '出口名称')
+        name = text(name, 'Egress name')
         def change(state):
             key = egress_id or identifier()
             if egress_id:
-                require(state['egress'], key, '出口')
+                require(state['egress'], key, 'egress')
             state['egress'][key] = {'id': key, 'name': name, 'protocol': protocol, 'settings': profile}
             return key
         return self.store.update(change)
 
     def delete_egress(self, egress_id):
         def change(state):
-            require(state['egress'], egress_id, '出口')
+            require(state['egress'], egress_id, 'egress')
             if any(egress_id in b['saved'] for b in state['bindings'].values()):
-                raise ValidationError('出口仍被用户保存，请先在“出口管理”中切换出口，再移除已保存的出口')
+                raise ValidationError('Egress is still saved by a user; switch egress and remove it from saved bindings first')
             del state['egress'][egress_id]
         self.store.update(change)
 
     def bind(self, user_id, inbound_id, egress_id=None):
         def change(state):
-            user = require(state['users'], user_id, '用户')
-            require(user['grants'], inbound_id, '节点使用权限')
+            user = require(state['users'], user_id, 'user')
+            require(user['grants'], inbound_id, 'node grant')
             if egress_id is not None:
-                require(state['egress'], egress_id, '出口')
+                require(state['egress'], egress_id, 'egress')
             key = f'{user_id}:{inbound_id}'
             binding = state['bindings'].setdefault(key, {'user_id': user_id, 'inbound_id': inbound_id, 'saved': [], 'active': None})
             if egress_id is not None and egress_id not in binding['saved']:
@@ -161,11 +161,11 @@ class Manager:
 
     def unbind(self, user_id, inbound_id, egress_id):
         def change(state):
-            binding = require(state['bindings'], f'{user_id}:{inbound_id}', '用户节点出口设置')
+            binding = require(state['bindings'], f'{user_id}:{inbound_id}', 'user node egress binding')
             if egress_id not in binding['saved']:
-                raise ValidationError('此节点未保存该出口，请返回菜单重新选择')
+                raise ValidationError('This egress is not saved for the selected node')
             if binding['active'] == egress_id:
-                raise ValidationError('出口正在使用，请先在“切换用户出口”中选择其他出口或直连')
+                raise ValidationError('Egress is currently active; switch to another egress or Direct first')
             binding['saved'].remove(egress_id)
         self.store.update(change)
 

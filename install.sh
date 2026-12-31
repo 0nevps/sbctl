@@ -3,17 +3,17 @@ set -euo pipefail
 umask 077
 # Usage: bash install.sh OWNER/REPOSITORY
 repo=${1:-}
-[[ $# -eq 1 && "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo '用法: bash install.sh OWNER/REPOSITORY；例如 bash install.sh 0nevps/SING-BOX-MANAGER' >&2; exit 1; }
-[[ $(uname -s) == Linux && $EUID -eq 0 ]] || { echo '请在 Linux VPS 上使用 root 权限运行安装命令；普通用户请使用 sudo' >&2; exit 1; }
+[[ $# -eq 1 && "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Usage: bash install.sh OWNER/REPOSITORY (e.g. bash install.sh 0nevps/SING-BOX-MANAGER)' >&2; exit 1; }
+[[ $(uname -s) == Linux && $EUID -eq 0 ]] || { echo 'Run this installer as root on a Linux VPS (use sudo for non-root users)' >&2; exit 1; }
 # shellcheck disable=SC1091
 source /etc/os-release
-case "$ID:$VERSION_ID" in debian:11|debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) ;; *) echo '暂不支持这个系统版本。请使用 Debian 11/12/13 或 Ubuntu 22.04/24.04' >&2; exit 1;; esac
-command -v systemctl >/dev/null || { echo '找不到 systemctl 命令，无法管理服务。请使用带有 systemd 的完整 Linux 系统' >&2; exit 1; }
-case $(uname -m) in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo '不支持这台机器的 CPU 类型，目前仅支持 x86_64 和 ARM64' >&2; exit 1;; esac
+case "$ID:$VERSION_ID" in debian:11|debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) ;; *) echo 'Unsupported OS version. Supported: Debian 11/12/13 or Ubuntu 22.04/24.04' >&2; exit 1;; esac
+command -v systemctl >/dev/null || { echo 'systemctl not found; a full Linux system with systemd is required' >&2; exit 1; }
+case $(uname -m) in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported CPU architecture; only x86_64 and ARM64 are supported' >&2; exit 1;; esac
 apt-get update
 apt-get install -y python3 ca-certificates curl tar iproute2 util-linux procps kmod nftables
 exec 9>/run/sbctl-install.lock
-flock -n 9 || { echo '另一个安装、更新或卸载操作正在进行。请等待完成后重试' >&2; exit 1; }
+flock -n 9 || { echo 'Another install, update, or uninstall is already running. Try again after it finishes' >&2; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fetch() { curl --proto '=https' --tlsv1.2 --retry 3 -fsSL "$1" -o "$2"; }
@@ -24,7 +24,7 @@ open_menu() {
     if ( : </dev/tty >/dev/tty ) 2>/dev/null; then
         /usr/local/bin/sbctl </dev/tty >/dev/tty
     else
-        echo '运行 sudo sbctl 打开菜单。'
+        echo 'Run sudo sbctl to open the menu.'
     fi
 }
 download_source() {
@@ -34,7 +34,7 @@ import json, re, sys
 with open(sys.argv[1]) as stream:
     obj = json.load(stream).get('object', {})
 if obj.get('type') != 'commit' or not re.fullmatch(r'[0-9a-f]{40}', obj.get('sha', '')):
-    raise SystemExit('main 分支未指向有效提交，已停止安装')
+    raise SystemExit('main branch does not point to a valid commit; installation aborted')
 print(obj['sha'])
 REFERENCE
     )
@@ -51,16 +51,16 @@ with tarfile.open(root / 'package.tar.gz') as archive:
         path = pathlib.PurePosixPath(member.name)
         if (path.is_absolute() or '..' in path.parts or not path.parts
                 or not (member.isfile() or member.isdir()) or path in seen):
-            raise SystemExit('源码包包含不安全的文件路径或文件类型，已停止安装')
+            raise SystemExit('Source archive contains unsafe paths or file types; installation aborted')
         seen.add(path)
         if prefix is None:
             prefix = path.parts[0]
         if path.parts[0] != prefix or (len(path.parts) == 1 and not member.isdir()):
-            raise SystemExit('源码包目录结构不正确，已停止安装')
+            raise SystemExit('Invalid source archive directory layout; installation aborted')
     files = {str(pathlib.PurePosixPath(member.name).relative_to(prefix))
              for member in members if member.isfile()}
     if not {'main.py', 'install.sh', 'sbctl/app.py'} <= files:
-        raise SystemExit('源码包缺少必要程序文件，已停止安装')
+        raise SystemExit('Source archive is missing required files; installation aborted')
     destination = root / 'package'
     destination.mkdir(mode=0o700)
     for member in members:
@@ -106,10 +106,10 @@ assets=json.loads((root/"engine-release.json").read_text())["assets"]
 asset=next(a for a in assets if a["name"]==name+".tar.gz")
 expected=asset.get("digest", "")
 if not expected.startswith("sha256:") or "sha256:"+hashlib.sha256((root/"engine.tar.gz").read_bytes()).hexdigest()!=expected:
-    raise SystemExit('sing-box 文件缺少官方 SHA-256 校验信息或校验不一致，已停止安装。请检查下载来源和网络后重试')
+    raise SystemExit('sing-box archive is missing official SHA-256 digest or checksum mismatch; installation aborted')
 with tarfile.open(root/'engine.tar.gz') as archive:
     member=archive.getmember(name+'/sing-box')
-    if not member.isfile(): raise SystemExit('下载包中的 sing-box 程序文件格式不正确，已停止安装')
+    if not member.isfile(): raise SystemExit('Invalid sing-box binary entry in downloaded archive; installation aborted')
     (root/'sing-box').write_bytes(archive.extractfile(member).read())
 PY
 chmod 700 "$tmp/sing-box"
@@ -118,18 +118,18 @@ mkdir -p /opt/sbctl/builds /var/lib/sbctl /etc/sbctl
 chmod 700 /var/lib/sbctl /etc/sbctl
 old=$(readlink /opt/sbctl/current || true)
 if [[ -f /var/lib/sbctl/transaction.json ]]; then
-    echo '上次修改尚未恢复完成，已停止安装。请先运行旧版 sudo sbctl 尝试自动恢复；失败时检查服务日志，不要删除 transaction.json' >&2
+    echo 'Previous change has not finished recovering; installation aborted. Run the existing sudo sbctl to recover automatically, inspect service logs on failure, and do not delete transaction.json' >&2
     exit 1
 fi
 python3 - /var/lib/sbctl/state.json <<'CHECK_STATE'
 import json,pathlib,sys
 p=pathlib.Path(sys.argv[1])
 if p.exists() and json.loads(p.read_text()).get('schema_version') != 1:
-    raise SystemExit('现有数据格式版本不兼容，已停止升级。请保留数据，使用匹配的程序版本，不要手动修改 state.json')
+    raise SystemExit('Incompatible existing state schema version; upgrade aborted. Keep your data, use a matching version, and do not edit state.json manually')
 CHECK_STATE
 if [[ -n "$old" ]]; then
-    [[ -r /dev/tty ]] || { echo '升级需要在终端中输入确认，请通过 SSH 登录 VPS 后重新运行安装命令' >&2; exit 1; }
-    read -r -p "更新至 main 提交 ${commit:0:12} 会替换程序；服务运行时会重启，连接可能短暂中断。确认？[y/N]: " answer </dev/tty
+    [[ -r /dev/tty ]] || { echo 'Upgrade requires interactive confirmation; log in over SSH and re-run the installer' >&2; exit 1; }
+    read -r -p "Update to main commit ${commit:0:12}? Active service will restart and connections may briefly drop. Confirm? [y/N]: " answer </dev/tty
     [[ "$answer" == [yY] ]] || exit 0
 fi
 # Do not run package installation concurrently with manager mutations.
@@ -176,7 +176,7 @@ rollback_install() {
         fi
         systemctl daemon-reload || true
         if [[ $was_active -eq 1 ]]; then systemctl restart sbctl-sing-box.service || true; fi
-        echo "安装未完成，已尝试恢复旧程序，但仍需检查服务是否正常。备份保存在 $backup_dir；请保留备份，不要删除现有数据" >&2
+        echo "Installation failed; attempted rollback to previous build, please verify service status. Backups are saved in $backup_dir; do not delete existing data" >&2
     fi
     rm -rf "$tmp"
 }

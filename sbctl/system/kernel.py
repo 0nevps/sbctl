@@ -24,10 +24,10 @@ def resolve_release(version=None):
     version = (version or '').strip()
     if version:
         if not re.fullmatch(r'1\.14\.\d+', version):
-            raise ValidationError('请填写完整的 sing-box 1.14.x 稳定版本号，例如 1.14.4，不要加 v')
+            raise ValidationError('Enter a full sing-box 1.14.x stable version such as 1.14.4 without the leading v')
         release = json.loads(download(f'https://api.github.com/repos/SagerNet/sing-box/releases/tags/v{version}'))
         if release.get('prerelease') or release.get('draft'):
-            raise ValidationError('这个 sing-box 版本是预发布版或草稿版，不能用于此升级。请选择稳定版本')
+            raise ValidationError('This sing-box release is a prerelease or draft; select a stable version')
         return version, release
     latest = json.loads(download('https://api.github.com/repos/SagerNet/sing-box/releases/latest'))
     if isinstance(latest, dict) and not latest.get('prerelease') and not latest.get('draft'):
@@ -43,7 +43,7 @@ def resolve_release(version=None):
         if match:
             candidates.append((int(match.group(1)), f'1.14.{match.group(1)}', item))
     if not candidates:
-        raise ValidationError('未找到可用的 sing-box 1.14.x 稳定版本，请手动指定版本号或检查网络后重试')
+        raise ValidationError('No stable sing-box 1.14.x release found; specify a version manually or check network connectivity')
     _, resolved, release = max(candidates, key=lambda entry: entry[0])
     return resolved, release
 
@@ -51,23 +51,23 @@ def resolve_release(version=None):
 def upgrade(deployment, version=None):
     version = (version or '').strip()
     if version and not re.fullmatch(r'1\.14\.\d+', version):
-        raise ValidationError('请填写完整的 sing-box 1.14.x 稳定版本号，例如 1.14.4，不要加 v')
+        raise ValidationError('Enter a full sing-box 1.14.x stable version such as 1.14.4 without the leading v')
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(platform.machine())
     if platform.system() != 'Linux' or arch is None:
-        raise ValidationError('此升级功能只支持 Linux x86_64 或 aarch64 系统，请检查 VPS 的系统和 CPU 类型')
+        raise ValidationError('Upgrade is only supported on Linux x86_64 or aarch64')
     version, release = resolve_release(version)
     name = f'sing-box-{version}-linux-{arch}'
     asset = next((a for a in release['assets'] if a['name'] == name + '.tar.gz'), None)
     if not asset or not asset.get('digest', '').startswith('sha256:'):
-        raise ValidationError('找不到对应的 sing-box 下载包或 SHA-256 校验信息。无法确认文件完整性，已停止升级')
+        raise ValidationError('Matching sing-box release archive or official SHA-256 digest was not found; upgrade aborted')
     # Construct the official URL rather than following an arbitrary metadata URL.
     data = download(f'https://github.com/SagerNet/sing-box/releases/download/v{version}/{name}.tar.gz')
     if 'sha256:' + hashlib.sha256(data).hexdigest() != asset['digest']:
-        raise ValidationError('下载的 sing-box 文件与官方 SHA-256 校验信息不一致，已停止升级。请检查下载来源和网络后重试')
+        raise ValidationError('Downloaded sing-box archive does not match the official SHA-256 digest; upgrade aborted')
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         member = archive.getmember(name + '/sing-box')
         if not member.isfile():
-            raise ValidationError('下载包中的 sing-box 程序文件格式不正确，已停止升级')
+            raise ValidationError('Unexpected sing-box binary entry in release archive; upgrade aborted')
         binary_data = archive.extractfile(member).read()
     binary = Path(deployment.engine.binary).resolve()
     candidate = binary.with_name('sing-box.candidate')
@@ -101,8 +101,8 @@ def upgrade(deployment, version=None):
                         deployment.service.health(json.loads(deployment.config_path.read_text()))
                 except Exception as recovery:
                     keep_backup = True
-                    raise ValidationError('新版 sing-box 启动检查未通过，恢复旧版也失败。请到“服务管理 > 查看状态”和“查看日志”排查') from recovery
-                raise ValidationError('新版 sing-box 启动检查未通过，已换回旧版并重启服务。请到“服务管理 > 查看状态”和“查看日志”确认') from failure
+                    raise ValidationError('New sing-box failed startup health checks and rollback also failed. Check "Service > Check status" and "View logs"') from recovery
+                raise ValidationError('New sing-box failed startup health checks; rolled back to previous binary and restarted service. Check "Service > Check status" and "View logs"') from failure
     finally:
         candidate.unlink(missing_ok=True)
         if not keep_backup:

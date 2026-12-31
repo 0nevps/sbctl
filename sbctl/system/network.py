@@ -59,15 +59,15 @@ def check_available(config):
                     error = fallback_error
                     address = '0.0.0.0'
             if error.errno == errno.EADDRINUSE:
-                raise PortInUse(f'监听端口已被占用：{protocol.upper()} [{address}]:{port}') from None
-            raise ValidationError(f'无法使用端口 {port}，可能已被其他程序占用或当前权限不足。请检查端口占用、root 权限和系统网络设置') from None
+                raise PortInUse(f'Listen port is already in use: {protocol.upper()} [{address}]:{port}') from None
+            raise ValidationError(f'Cannot bind port {port}; it may be in use or require root privileges. Check port usage, permissions, and network settings') from None
 
 
 def check_reality_target(target, server_name, port=443, timeout=5):
     """Verify TCP, TLS 1.3 and trusted hostname validation, not REALITY itself."""
     import ssl
     if type(port) is not int or not 1 <= port <= 65535:
-        raise ValidationError('REALITY 目标网站的端口必须是 1–65535 之间的整数，通常使用 443')
+        raise ValidationError('REALITY target port must be an integer between 1 and 65535 (typically 443)')
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     context.maximum_version = ssl.TLSVersion.TLSv1_3
@@ -75,11 +75,11 @@ def check_reality_target(target, server_name, port=443, timeout=5):
         with socket.create_connection((target, port), timeout=timeout) as connection:
             with context.wrap_socket(connection, server_hostname=server_name) as tls:
                 if tls.version() != 'TLSv1.3':
-                    raise ValidationError('目标网站未使用 TLS 1.3，无法通过检查。请换一个支持 TLS 1.3 的目标网站')
+                    raise ValidationError('Target host does not use TLS 1.3; choose another target supporting TLS 1.3')
     except ssl.SSLCertVerificationError:
-        raise ValidationError('目标证书校验失败：请检查 SNI（证书域名）是否与目标网站证书一致，证书是否过期或不受系统信任') from None
+        raise ValidationError('Target certificate verification failed: check that SNI matches the target certificate and that it is valid and trusted') from None
     except ssl.SSLError:
-        raise ValidationError('目标 TLS 1.3 握手失败：无法建立安全连接。请检查目标网站是否支持 TLS 1.3，以及 SNI（证书域名）是否正确') from None
+        raise ValidationError('Target TLS 1.3 handshake failed: verify TLS 1.3 support and SNI') from None
     except OSError:
-        raise ValidationError('目标网站连接失败：请检查域名能否解析、VPS 能否访问该网站，以及目标端口是否正确，也可能是连接超时') from None
-    return '目标网站连接、TLS 1.3 和证书域名检查通过；仍需 REALITY 客户端实际连接测试。'
+        raise ValidationError('Failed to connect to target host: check DNS resolution, VPS connectivity, port, or timeout') from None
+    return 'Target connectivity, TLS 1.3, and certificate checks passed; still verify with a REALITY client.'

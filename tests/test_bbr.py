@@ -95,7 +95,7 @@ class BbrTests(unittest.TestCase):
             with self.subTest(modprobe=modprobe):
                 self.modprobe.return_value = modprobe
                 self.process.reset_mock()
-                with self.assertRaisesRegex(ValidationError, '不支持 BBR'):
+                with self.assertRaisesRegex(ValidationError, 'does not support BBR'):
                     bbr.enable()
                 self.assert_restored()
                 self.assertEqual(b'# existing\n', self.config.read_bytes())
@@ -111,7 +111,7 @@ class BbrTests(unittest.TestCase):
             return self.execute(command, **kwargs)
 
         self.process.side_effect = fail
-        with self.assertRaisesRegex(ValidationError, '已恢复'):
+        with self.assertRaisesRegex(ValidationError, 'restored previous'):
             bbr.enable()
         self.assert_restored()
         self.assertEqual(b'# original\n', self.config.read_bytes())
@@ -123,7 +123,7 @@ class BbrTests(unittest.TestCase):
             raise OSError('directory fsync failed')
 
         with patch.object(bbr, 'atomic_write', side_effect=fail_after_replace), \
-                self.assertRaisesRegex(ValidationError, '已恢复'):
+                self.assertRaisesRegex(ValidationError, 'restored previous'):
             bbr.enable()
         self.assert_restored()
         self.assertFalse(self.config.exists())
@@ -137,21 +137,21 @@ class BbrTests(unittest.TestCase):
                 raise OSError('directory fsync failed')
 
         with patch.object(bbr, 'atomic_write', side_effect=fail_once), \
-                self.assertRaisesRegex(ValidationError, '已恢复'):
+                self.assertRaisesRegex(ValidationError, 'restored previous'):
             bbr.enable()
         self.assert_restored()
         self.assertEqual(b'# original\n', self.config.read_bytes())
 
     def test_ignored_kernel_setting_does_not_report_success(self):
         self.process.side_effect = lambda command, **kwargs: subprocess.CompletedProcess(command, 0)
-        with self.assertRaisesRegex(ValidationError, '已恢复'):
+        with self.assertRaisesRegex(ValidationError, 'restored previous'):
             bbr.enable()
         self.assert_restored()
         self.assertFalse(self.config.exists())
 
     def test_rollback_failure_is_reported(self):
         self.process.side_effect = subprocess.TimeoutExpired('sysctl', 10)
-        with self.assertRaisesRegex(ValidationError, '部分恢复未完成'):
+        with self.assertRaisesRegex(ValidationError, 'rollback was incomplete'):
             bbr.enable()
         self.assertFalse(self.config.exists())
 
@@ -160,14 +160,14 @@ class BbrTests(unittest.TestCase):
         original.write_text('# untouched\n')
         self.config.parent.mkdir()
         self.config.symlink_to(original)
-        with self.assertRaisesRegex(ValidationError, '符号链接'):
+        with self.assertRaisesRegex(ValidationError, 'symlink'):
             bbr.enable()
         self.assertEqual('# untouched\n', original.read_text())
         self.process.assert_not_called()
 
     def test_busy_lock_prevents_changes(self):
         with bbr.exclusive_lock(bbr.INSTALL_LOCK), \
-                self.assertRaisesRegex(ValidationError, '另一个'):
+                self.assertRaisesRegex(ValidationError, 'Another'):
             bbr.enable()
         self.process.assert_not_called()
         self.assertFalse(self.config.exists())
@@ -183,18 +183,18 @@ class BbrMenuTests(unittest.TestCase):
                 network_action(2, Mock())
                 self.assertEqual(answer.lower() == 'y', enable.called)
                 self.assertIn('/etc/sysctl.d/99-sbctl-bbr.conf', reader.call_args.args[0])
-                self.assertIn('全机 TCP', reader.call_args.args[0])
+                self.assertIn('host-wide TCP', reader.call_args.args[0])
                 restart.assert_not_called()
-                self.assertEqual(answer.lower() == 'y', 'BBR 已开启' in output.getvalue())
+                self.assertEqual(answer.lower() == 'y', 'BBR enabled' in output.getvalue())
 
     def test_enable_failure_has_no_success_message_and_menu_stays_usable(self):
         with patch('builtins.input', side_effect=['7', '2', 'y', '0', '0']), \
-                patch('sbctl.cli.bbr.enable', side_effect=ValidationError('内核不支持 BBR')), \
+                patch('sbctl.cli.bbr.enable', side_effect=ValidationError('Kernel does not support BBR')), \
                 patch('sbctl.cli.bbr.enabled', return_value=False), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), Mock()))
-        self.assertIn('操作未完成：内核不支持 BBR', output.getvalue())
-        self.assertNotIn('BBR 已开启', output.getvalue())
+        self.assertIn('Operation failed: Kernel does not support BBR', output.getvalue())
+        self.assertNotIn('BBR enabled', output.getvalue())
 
     def test_top_status_refreshes_after_returning_to_main_menu(self):
         deployment = Mock()
@@ -205,11 +205,11 @@ class BbrMenuTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), deployment))
         text = output.getvalue()
-        self.assertRegex(text, r'BBR\s+○ 未开启')
-        self.assertRegex(text, r'BBR\s+● 已开启')
-        self.assertRegex(text, r'sing-box 服务\s+○ 未运行')
-        self.assertRegex(text, r'sing-box 服务\s+● 运行中')
-        self.assertLess(text.index('○ 未开启'), text.index('── 业务配置 ──'))
+        self.assertRegex(text, r'BBR\s+○ Disabled')
+        self.assertRegex(text, r'BBR\s+● Enabled')
+        self.assertRegex(text, r'sing-box service\s+○ Stopped')
+        self.assertRegex(text, r'sing-box service\s+● Running')
+        self.assertLess(text.index('○ Disabled'), text.index('── Configuration ──'))
         enable.assert_called_once_with()
         self.assertEqual(2, enabled.call_count)
         self.assertEqual(2, deployment.service.active.call_count)
@@ -221,9 +221,9 @@ class BbrMenuTests(unittest.TestCase):
                 patch('sbctl.cli.bbr.enabled', side_effect=OSError('no procfs')), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), deployment))
-        self.assertRegex(output.getvalue(), r'BBR\s+○ 未知（读取失败）')
-        self.assertRegex(output.getvalue(), r'sing-box 服务\s+○ 未知（读取失败）')
-        self.assertNotIn('未开启', output.getvalue())
+        self.assertRegex(output.getvalue(), r'BBR\s+○ Unknown \(read failed\)')
+        self.assertRegex(output.getvalue(), r'sing-box service\s+○ Unknown \(read failed\)')
+        self.assertNotIn('Disabled', output.getvalue())
 
     def test_status_wraps_in_narrow_terminal(self):
         import os

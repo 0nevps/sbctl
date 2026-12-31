@@ -17,7 +17,7 @@ class RealityTests(unittest.TestCase):
              patch('socket.create_connection') as connect, \
              patch.object(context, 'wrap_socket') as wrap:
             wrap.return_value.__enter__.return_value.version.return_value = 'TLSv1.3'
-            self.assertIn('仍需 REALITY', check_reality_target('target.example', 'sni.example'))
+            self.assertIn('still verify with a REALITY client', check_reality_target('target.example', 'sni.example'))
             connect.assert_called_once_with(('target.example', 443), timeout=5)
             self.assertEqual('sni.example', wrap.call_args.kwargs['server_hostname'])
             self.assertTrue(context.check_hostname)
@@ -26,9 +26,9 @@ class RealityTests(unittest.TestCase):
             self.assertEqual(ssl.TLSVersion.TLSv1_3, context.maximum_version)
 
     def test_failures_have_actionable_messages(self):
-        for failure, message in [(ssl.SSLCertVerificationError('bad cert'), '证书校验失败'),
-                                 (ssl.SSLError('protocol'), 'TLS 1.3 握手失败'),
-                                 (TimeoutError(), '连接失败')]:
+        for failure, message in [(ssl.SSLCertVerificationError('bad cert'), 'certificate verification failed'),
+                                 (ssl.SSLError('protocol'), 'TLS 1.3 handshake failed'),
+                                 (TimeoutError(), 'Failed to connect')]:
             with self.subTest(message=message), patch('socket.create_connection', side_effect=failure):
                 with self.assertRaisesRegex(ValidationError, message):
                     check_reality_target('target.example', 'sni.example')

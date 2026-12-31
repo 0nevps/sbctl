@@ -128,8 +128,8 @@ class BusinessTests(unittest.TestCase):
         from sbctl.cli import parse_int
         with self.assertRaises(ValidationError):
             self.store.update(lambda state: state['inbounds'][self.first].update(settings='broken'))
-        with self.assertRaisesRegex(ValidationError, '监听端口必须是整数'):
-            parse_int('abc', '监听端口')
+        with self.assertRaisesRegex(ValidationError, 'Listen port must be an integer'):
+            parse_int('abc', 'Listen port')
 
 
 if __name__ == '__main__':

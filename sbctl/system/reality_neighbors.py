@@ -35,7 +35,7 @@ def fetch(url):
         with urllib.request.urlopen(url, timeout=5) as response:
             data = response.read(2_000_001)
         if len(data) > 2_000_000:
-            raise LookupFailure('响应超过大小限制')
+            raise LookupFailure('response exceeded size limit')
         return json.loads(data)
     except (OSError, ValueError) as error:
         raise LookupFailure(str(error)) from error
@@ -68,7 +68,7 @@ def certificate_domains(network):
                     names.add(name.lower())
         return names
     except (KeyError, TypeError) as error:
-        raise LookupFailure('证书数据格式不符') from error
+        raise LookupFailure('unexpected certificate data format') from error
 
 
 def handshake(domain, ip, port):
@@ -98,7 +98,7 @@ def http_status(domain, ip, port):
             return 'HTTP/' + result.stdout
     except (OSError, subprocess.TimeoutExpired):
         pass
-    return 'HTTP 未取得'
+    return 'HTTP unavailable'
 
 
 def recommend(entry, node_ips, port):
@@ -108,23 +108,23 @@ def recommend(entry, node_ips, port):
     networks = [prefix] if prefix and prefix.subnet_of(local) else [local]
     if prefix and 18 <= prefix.prefixlen < 24:
         networks.append(prefix)
-    notes = [] if prefix else ['入口 BGP 数据不可用，按 /24 查找；前缀和 ASN 关系未知。']
+    notes = [] if prefix else ['Entry BGP data unavailable; searching /24 only (prefix and ASN relation unknown).']
     names = set()
     for network in networks:
         try:
             names.update(certificate_domains(network))
         except LookupFailure as error:
-            notes.append(f'{network} 证书数据源查询失败：{error}')
+            notes.append(f'Certificate lookup failed for {network}: {error}')
     ordered = sorted(names, key=lambda name: (len(name), name))
     if len(ordered) > PAIR_LIMIT:
-        notes.append('域名解析预算已用尽；仍有未测试域名。')
+        notes.append('Domain resolution budget exhausted; additional domains were not tested.')
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         selected = ordered[:PAIR_LIMIT]
         resolved = pool.map(addresses, selected)
         pairs = [(name, ip) for name, ips in zip(selected, resolved) for ip in ips
                  if ip not in node_ips and any(ip in net for net in networks)]
         if len(pairs) > PAIR_LIMIT:
-            notes.append('握手测试预算已用尽；仍有未测试地址。')
+            notes.append('Handshake test budget exhausted; additional addresses were not tested.')
         pairs = pairs[:PAIR_LIMIT]
 
         def sample(pair):
@@ -143,12 +143,12 @@ def recommend(entry, node_ips, port):
     rows = []
     for domain, ip, successes, median, status in results:
         other_prefix, other_asns = lookup(ip)
-        relation = '同 /24' if ip in local else '不同 /24'
-        relation += ' · ' + ('前缀未知' if not (prefix and other_prefix) else
-                             '同宣告前缀' if prefix == other_prefix else '不同宣告前缀')
-        relation += ' · ' + ('ASN 未知' if not (asns and other_asns) else
-                             '同 ASN' if asns & other_asns else '不同 ASN')
-        rows.append((domain, f'{domain} · {ip} · {relation} · {successes}/3 次成功 · 中位 {median:.1f} ms · {status}'))
+        relation = 'same /24' if ip in local else 'different /24'
+        relation += ' · ' + ('unknown prefix' if not (prefix and other_prefix) else
+                             'same prefix' if prefix == other_prefix else 'different prefix')
+        relation += ' · ' + ('unknown ASN' if not (asns and other_asns) else
+                             'same ASN' if asns & other_asns else 'different ASN')
+        rows.append((domain, f'{domain} · {ip} · {relation} · {successes}/3 passed · median {median:.1f} ms · {status}'))
     if not rows:
-        notes.append('本次已查询和测试的范围内无合格候选。' if pairs or names or not notes else '没有可供验证的候选数据。')
+        notes.append('No qualifying candidates found within the tested range.' if pairs or names or not notes else 'No candidate data available to verify.')
     return rows, notes

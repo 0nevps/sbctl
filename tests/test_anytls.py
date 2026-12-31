@@ -48,7 +48,7 @@ class AnyTLSTests(unittest.TestCase):
         self.assertEqual('anytls', node['protocol'])
         self.assertEqual('AnyTLS', node['name'])
         self.assertEqual(self.values, node['settings'])
-        self.assertNotIn('WebSocket 路径', output)
+        self.assertNotIn('WebSocket path', output)
         self.assertNotIn('Rewrite port', output)
         uid = self.manager.add_user('Alice')
         self.manager.grant(uid, iid)
@@ -112,13 +112,13 @@ class AnyTLSTests(unittest.TestCase):
         self.assertEqual(['cert.example'], [item['domain'] for item in report['domains']])
 
     def test_export_password_uri_encoding_ipv6_and_user_isolation(self):
-        iid = self.add_node(name='AnyTLS 测试 #1', public_host='2001:db8::1',
+        iid = self.add_node(name='AnyTLS café #1', public_host='2001:db8::1',
                             port=2443, public_port=9443)
         alice = self.manager.add_user('Alice')
         bob = self.manager.add_user('Bob')
         self.manager.grant(alice, iid)
         self.manager.grant(bob, iid)
-        password = 'p@ss:/?#% +中文'
+        password = 'p@ss:/?#% +é'
         self.store.update(lambda state: state['users'][alice]['grants'].update({iid: password}))
         state = self.store.read()
         exported = export_user(state, alice)
@@ -133,7 +133,7 @@ class AnyTLSTests(unittest.TestCase):
         self.assertEqual(9443, uri.port)
         self.assertEqual('/', uri.path)
         self.assertEqual({'sni': ['cert.example']}, parse_qs(uri.query))
-        self.assertEqual('AnyTLS 测试 #1', unquote(uri.fragment))
+        self.assertEqual('AnyTLS café #1', unquote(uri.fragment))
         self.assertNotIn(state['users'][bob]['grants'][iid], json.dumps(exported))
         self.manager.set_enabled(alice, False)
         with self.assertRaises(ValidationError):

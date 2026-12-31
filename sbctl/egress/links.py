@@ -21,17 +21,17 @@ def decoded(value):
 def parse_link(value):
     """Return protocol, validated settings and optional fragment name; UDP defaults off."""
     try:
-        value = text(value, '分享链接')
+        value = text(value, 'Share link')
         if any(c.isspace() or ord(c) == 127 for c in value):
             raise ValueError()
         scheme, separator, body = value.partition('://')
         protocol = scheme.lower()
         if not separator or protocol not in ('http', 'socks5', 'ss'):
-            raise ValidationError('出口链接仅支持 http://、socks5://、ss://')
+            raise ValidationError('Only http://, socks5://, and ss:// egress links are supported')
         body, _, fragment = body.partition('#')
-        name = text(decoded(fragment), '出口名称') if fragment else ''
+        name = text(decoded(fragment), 'Egress name') if fragment else ''
         if '?' in body:
-            raise ValidationError('暂不支持分享链接中的查询参数或 SS 插件')
+            raise ValidationError('Query parameters and SS plugins in share links are not supported')
         if protocol == 'ss':
             if '@' not in body:
                 body = decode64(body)
@@ -63,4 +63,4 @@ def parse_link(value):
     except ValidationError:
         raise
     except (ValueError, UnicodeError, binascii.Error):
-        raise ValidationError('分享链接格式不正确，请检查编码、服务器地址和端口') from None
+        raise ValidationError('Invalid share link format; check encoding, server address, and port') from None

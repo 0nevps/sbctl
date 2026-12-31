@@ -2,7 +2,7 @@
 
 ## Project structure & module organization
 
-Use `README.md`, `docs/INSTALLATION.md`, and `docs/USER_GUIDE.md` for project scope, installation, and usage. CLI, configuration, deployment recovery, exports, installation, and tests exist.
+Use `README.md` for project scope, installation, and usage. CLI, configuration, deployment recovery, exports, installation, and tests exist.
 
 Current and planned layout:
 
@@ -12,7 +12,7 @@ Current and planned layout:
 - `sbctl/egress/`: registry and protocol drivers, initially SOCKS5.
 - `sbctl/modules/`: users, bindings, exports, and certificates.
 - `sbctl/system/`: sing-box, systemd, networking, and logging.
-- `config/`, `tests/`, and `docs/`: defaults, tests, and documentation.
+- `tests/`: automated tests.
 
 ## Build, test, and development commands
 

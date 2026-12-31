@@ -32,15 +32,15 @@ class NeighborTests(unittest.TestCase):
             rows, notes = neighbors.recommend(self.entry, [self.entry], 443)
         source.assert_called_once_with(network)
         self.assertFalse(notes)
-        self.assertIn('同宣告前缀 · 同 ASN · 3/3 次成功 · 中位 11.0 ms', rows[0][1])
-        self.assertIn('同 /24 · 不同宣告前缀 · 不同 ASN · 2/3 次成功', rows[1][1])
+        self.assertIn('same prefix · same ASN · 3/3 passed · median 11.0 ms', rows[0][1])
+        self.assertIn('same /24 · different prefix · different ASN · 2/3 passed', rows[1][1])
 
     def test_source_failure_is_not_empty_success(self):
         with patch.object(neighbors, 'routing', return_value=(None, set())), \
              patch.object(neighbors, 'certificate_domains', side_effect=neighbors.LookupFailure('timeout')):
             rows, notes = neighbors.recommend(self.entry, [self.entry], 443)
         self.assertFalse(rows)
-        self.assertIn('证书数据源查询失败', ' '.join(notes))
+        self.assertIn('Certificate lookup failed', ' '.join(notes))
 
     def test_exhausted_budget_is_reported(self):
         with patch.object(neighbors, 'PAIR_LIMIT', 1), \
@@ -49,7 +49,7 @@ class NeighborTests(unittest.TestCase):
              patch.object(neighbors, 'addresses', return_value=[] ) as resolve:
             rows, notes = neighbors.recommend(self.entry, [self.entry], 443)
         self.assertFalse(rows)
-        self.assertIn('预算已用尽', ' '.join(notes))
+        self.assertIn('budget exhausted', ' '.join(notes))
         self.assertEqual(1, resolve.call_count)
 
     def test_handshake_pins_address_and_checks_h2(self):
@@ -75,7 +75,7 @@ class NeighborTests(unittest.TestCase):
         manager.store.read.return_value = {'inbounds': {}}
         with contextlib.redirect_stdout(io.StringIO()), \
              patch.object(neighbors, 'addresses', return_value=[self.entry, self.target]), \
-             patch.object(neighbors, 'recommend', return_value=([('site.example', '候选')], [])) as discover, \
+             patch.object(neighbors, 'recommend', return_value=([('site.example', 'candidate')], [])) as discover, \
              patch('builtins.input', side_effect=['1', '', '', 'node.example', '2', '2', '0']), \
              self.assertRaises(cli.Cancelled):
             cli.edit_node(manager, MagicMock(), adding=True)

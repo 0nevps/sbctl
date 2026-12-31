@@ -222,7 +222,7 @@ class MaintenanceTests(unittest.TestCase):
              patch.object(kernel.platform, 'machine', return_value='x86_64'), \
              patch.object(kernel, 'download', side_effect=[release, tar_bytes]), \
              patch.object(kernel, 'SingBox') as sb_cls:
-            with self.assertRaisesRegex(ValidationError, '已换回旧版'):
+            with self.assertRaisesRegex(ValidationError, 'rolled back to previous binary'):
                 kernel.upgrade(deployment, '1.14.8')
             sb_cls.assert_called_once()
         self.assertEqual(b'old-binary', binary.read_bytes())
@@ -238,7 +238,7 @@ class MaintenanceTests(unittest.TestCase):
              patch.object(kernel.platform, 'machine', return_value='x86_64'), \
              patch.object(kernel, 'download', side_effect=[release, tar_bytes]), \
              patch.object(kernel, 'SingBox'):
-            with self.assertRaisesRegex(ValidationError, '恢复旧版也失败'):
+            with self.assertRaisesRegex(ValidationError, 'rollback also failed'):
                 kernel.upgrade(deployment, '1.14.8')
         self.assertTrue(binary.with_name('sing-box.previous').exists())
 
@@ -316,21 +316,21 @@ class MaintenanceMenuTests(unittest.TestCase):
         with patch.object(maintenance, 'update') as update:
             output, _ = self.menu(['8', '1', '0', '0'])
         update.assert_called_once_with()
-        self.assertIn('更新管理程序', output)
+        self.assertIn('Update sbctl', output)
 
     def test_upgrade_menu_blank_version_upgrades_to_latest_and_zero_cancels(self):
         with patch('sbctl.system.kernel.upgrade', return_value='1.14.9') as upgrade:
             output, prompts = self.menu(['8', '2', '', 'y', '0', '0'])
         upgrade.assert_called_once()
         self.assertIsNone(upgrade.call_args.args[1])
-        self.assertIn('留空升级最新稳定版', prompts)
-        self.assertIn('最新 1.14.x 稳定版', prompts)
-        self.assertIn('sing-box 已升级至 1.14.9', output)
+        self.assertIn('leave blank for latest stable', prompts)
+        self.assertIn('latest 1.14.x stable', prompts)
+        self.assertIn('sing-box upgraded to 1.14.9', output)
 
         with patch('sbctl.system.kernel.upgrade') as upgrade:
             _, prompts = self.menu(['8', '2', '0', '0', '0'])
         upgrade.assert_not_called()
-        self.assertNotIn('确认？', prompts)
+        self.assertNotIn('Confirm?', prompts)
 
     def test_uninstall_cancel_does_not_remove_files(self):
         with patch.object(maintenance, 'uninstall') as uninstall:
@@ -338,18 +338,18 @@ class MaintenanceMenuTests(unittest.TestCase):
         uninstall.assert_not_called()
         for path in maintenance.uninstall_paths():
             self.assertIn(str(path), prompts)
-        self.assertIn('永久删除', prompts)
-        self.assertIn('无法撤销', prompts)
+        self.assertIn('permanently delete', prompts)
+        self.assertIn('cannot be undone', prompts)
 
     def test_uninstall_success_exits_without_reopening_menu(self):
         with patch.object(maintenance, 'uninstall') as uninstall:
             output, _ = self.menu(['8', '3', 'y'])
         uninstall.assert_called_once_with()
-        self.assertIn('已卸载', output)
+        self.assertIn('Removed all installed files', output)
         self.assertEqual(1, output.count(BANNER_TAGLINE))
 
     def test_uninstall_failure_is_not_reported_as_success(self):
         with patch.object(maintenance, 'uninstall', side_effect=OSError('stop failed')):
             output, _ = self.menu(['8', '3', 'y', '0', '0'])
-        self.assertIn('操作未完成', output)
-        self.assertNotIn('已卸载', output)
+        self.assertIn('Operation failed', output)
+        self.assertNotIn('Removed all installed files', output)

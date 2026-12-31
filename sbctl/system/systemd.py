@@ -48,7 +48,7 @@ class Systemd:
                        for protocol, address, port in needed):
                     return
             time.sleep(1)
-        raise ValidationError('服务未正常运行，或节点端口未就绪。请到“服务管理 > 查看日志”排查，并检查端口占用')
+        raise ValidationError('Service is not running or node ports are not ready. Check "Service > View logs" and inspect port usage')
 
     def logs(self):
         # Warn-level engine logs can contain remote addresses; never include config dumps.

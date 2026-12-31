@@ -27,9 +27,9 @@ class StartupTests(unittest.TestCase):
                  contextlib.redirect_stdout(output):
                 self.assertEqual(0, main())
             self.assertEqual(2, output.getvalue().count(BANNER_TAGLINE))
-            self.assertEqual(2, sum(line.strip('│ ') == '节点管理'
+            self.assertEqual(2, sum(line.strip('│ ') == 'Nodes'
                                     for line in output.getvalue().splitlines()))
-            self.assertNotIn('首次设置向导', output.getvalue())
+            self.assertNotIn('First-time setup', output.getvalue())
             self.assertEqual(4, reader.call_count)
             engine.return_value.version.assert_not_called()
             self.assertFalse(store.path.exists())
@@ -59,7 +59,7 @@ class StartupTests(unittest.TestCase):
                     store, '/etc/sbctl/config.json', engine, systemd.return_value)
                 self.assertIs(store.deployment, deployment.return_value)
                 self.assertIn(BANNER_TAGLINE, output.getvalue())
-                self.assertNotIn('首次设置：', output.getvalue())
+                self.assertNotIn('First-time setup', output.getvalue())
                 self.assertEqual(1, reader.call_count)
                 engine.version.assert_not_called()
                 deployment.return_value.service.restart.assert_not_called()
@@ -78,7 +78,7 @@ class StartupTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as exit_result:
                     main()
                 self.assertEqual(1, exit_result.exception.code)
-                self.assertIn('Linux 和 root 权限', error.getvalue())
+                self.assertIn('Linux and root privileges', error.getvalue())
                 state_store.assert_not_called()
                 systemd.assert_not_called()
 

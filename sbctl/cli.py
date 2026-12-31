@@ -49,19 +49,20 @@ TONE_ICONS = {
     'info': '·',
 }
 MENUS = (
-    ('节点管理', ('查看节点', '添加节点', '修改节点', '删除节点')),
-    ('用户管理', ('查看用户', '添加用户', '添加用户并开通全部节点', '启用或停用用户', '开通节点',
-                  '取消节点权限', '重置连接密钥', '删除用户')),
-    ('出口管理', ('查看出口', '添加出口', '修改出口', '测试连接', '切换用户出口',
-                  '移除已保存的出口', '删除出口')),
-    ('端口转发', ('查看转发', '添加转发', '编辑转发', '删除转发')),
-    ('服务管理', ('查看状态', '检查配置并启动服务', '查看日志', '检查证书', '查看原始设置 JSON')),
-    ('备份与恢复', ('创建备份', '查看备份', '从备份恢复', '设置保留数量')),
-    ('网络设置', ('节点流量仅用 IPv4', '开启 BBR')),
-    ('更新与卸载', ('更新管理程序', '升级 sing-box', '卸载全部')),
+    ('Nodes', ('List nodes', 'Add node', 'Edit node', 'Delete node')),
+    ('Users', ('List users', 'Add user', 'Add user with all nodes', 'Enable or disable user', 'Grant node access',
+               'Revoke node access', 'Reset credential', 'Delete user')),
+    ('Egress', ('List egress', 'Add egress', 'Edit egress', 'Test connection', 'Switch user egress',
+                'Remove saved egress', 'Delete egress')),
+    ('Port Forwarding', ('List forwards', 'Add forward', 'Edit forward', 'Delete forward')),
+    ('Service', ('Check status', 'Validate config and start service', 'View logs', 'Check certificates', 'View raw state JSON')),
+    ('Backup & Restore', ('Create backup', 'List backups', 'Restore from backup', 'Set retention count')),
+    ('Network', ('IPv4-only outbound for nodes', 'Enable BBR')),
+    ('Update & Uninstall', ('Update sbctl', 'Upgrade sing-box', 'Uninstall all')),
 )
-DANGEROUS = {'删除节点', '删除用户', '删除出口', '删除转发', '卸载全部'}
-CAUTION = {'取消节点权限', '重置连接密钥', '从备份恢复', '设置保留数量', '升级 sing-box', '更新管理程序', '开启 BBR'}
+DANGEROUS = {'Delete node', 'Delete user', 'Delete egress', 'Delete forward', 'Uninstall all'}
+CAUTION = {'Revoke node access', 'Reset credential', 'Restore from backup', 'Set retention count',
+           'Upgrade sing-box', 'Update sbctl', 'Enable BBR'}
 
 
 class Cancelled(Exception):
@@ -105,6 +106,22 @@ def menu_text(text, prefix='  ', tone=None, prefix_tone=None, continuation=None)
     for char in text:
         size = display_width(char)
         if cells + size > width and line:
+            if char == ' ':
+                print((styled(prefix, prefix_tone) if prefix_tone else prefix)
+                      + (styled(line, tone) if tone else line))
+                prefix = indent
+                line = ''
+                cells = display_width(prefix)
+                continue
+            if ' ' in line:
+                head, tail = line.rsplit(' ', 1)
+                if head and display_width(indent) + display_width(tail) + size <= width:
+                    print((styled(prefix, prefix_tone) if prefix_tone else prefix)
+                          + (styled(head, tone) if tone else head))
+                    prefix = indent
+                    line = tail + char
+                    cells = display_width(prefix) + display_width(line)
+                    continue
             print((styled(prefix, prefix_tone) if prefix_tone else prefix)
                   + (styled(line, tone) if tone else line))
             prefix = indent
@@ -123,7 +140,7 @@ def menu_rule():
 def menu_heading(title):
     print()
     width = menu_width()
-    if title == '主菜单' and width >= BANNER_WIDTH:
+    if title == 'Main Menu' and width >= BANNER_WIDTH:
         for line in BANNER:
             print(styled(line, 'banner'))
         print()
@@ -132,7 +149,7 @@ def menu_heading(title):
         menu_rule()
         print()
         return
-    heading = 'SBCTL · 主菜单' if title == '主菜单' else title
+    heading = 'SBCTL · Main Menu' if title == 'Main Menu' else title
     heading_width = display_width(heading)
     if width >= 6 and heading_width <= width - 4:
         inner = width - 2
@@ -154,11 +171,11 @@ def menu_heading(title):
 def menu_field(label, value, tone=None):
     width = menu_width()
     if width >= 32:
-        pad = max(1, 14 - display_width(label))
+        pad = max(1, 18 - display_width(label))
         prefix = f'  {label}' + ' ' * pad
         continuation = ' ' * display_width(prefix)
     else:
-        prefix = f'  {label}：'
+        prefix = f'  {label}: '
         continuation = '    '
     menu_text(str(value), prefix=prefix, tone=tone,
               prefix_tone='muted', continuation=continuation)
@@ -166,7 +183,7 @@ def menu_field(label, value, tone=None):
 
 # Keep grouping on the main menu; submenus remain short numbered lists.
 MENU_GROUPS = {
-    '主菜单': {1: '业务配置', 5: '运行与维护', 7: '系统设置'},
+    'Main Menu': {1: 'Configuration', 5: 'Operations', 7: 'System'},
 }
 
 
@@ -174,15 +191,15 @@ def distribution_name():
     """Read the distribution label without requiring Python 3.10's platform API."""
     read_release = getattr(platform, 'freedesktop_os_release', None)
     if read_release is not None:
-        return read_release().get('PRETTY_NAME', '未知')
+        return read_release().get('PRETTY_NAME', 'Unknown')
     for path in ('/etc/os-release', '/usr/lib/os-release'):
         try:
             with open(path, encoding='utf-8') as stream:
                 for line in stream:
                     key, separator, value = line.partition('=')
                     if separator and key.strip() == 'PRETTY_NAME':
-                        return ' '.join(shlex.split(value, comments=True)) or '未知'
-            return '未知'
+                        return ' '.join(shlex.split(value, comments=True)) or 'Unknown'
+            return 'Unknown'
         except FileNotFoundError:
             if path == '/usr/lib/os-release':
                 raise
@@ -190,57 +207,57 @@ def distribution_name():
 
 def main_status(deployment, engine=None):
     """Refresh live status without loading or mutating business state."""
-    for label, read in (('主机名', platform.node), ('系统', platform.release),
-                        ('发行版', distribution_name)):
+    for label, read in (('Hostname', platform.node), ('Kernel', platform.release),
+                        ('OS', distribution_name)):
         try:
             value = read()
         except (OSError, ValueError):
-            value = '未知（读取失败）'
-        menu_field(label, value or '未知')
+            value = 'Unknown (read failed)'
+        menu_field(label, value or 'Unknown')
     print()
     try:
         active = deployment.service.active()
-        service = '● 运行中' if active else '○ 未运行'
+        service = '● Running' if active else '○ Stopped'
         service_tone = 'success' if active else 'error'
     except (OSError, ValueError, subprocess.SubprocessError):
-        service, service_tone = '○ 未知（读取失败）', 'warning'
+        service, service_tone = '○ Unknown (read failed)', 'warning'
     try:
         active = bbr.enabled()
-        congestion = '● 已开启' if active else '○ 未开启'
+        congestion = '● Enabled' if active else '○ Disabled'
         bbr_tone = 'success' if active else 'warning'
     except (OSError, ValueError):
-        congestion, bbr_tone = '○ 未知（读取失败）', 'warning'
+        congestion, bbr_tone = '○ Unknown (read failed)', 'warning'
     target_engine = engine if engine is not None else getattr(deployment, 'engine', None)
     engine_tone = None
     if target_engine is None:
-        engine_version = '未知'
+        engine_version = 'Unknown'
     else:
         try:
             raw_version = target_engine.installed_version()
-            engine_version = raw_version.strip() if isinstance(raw_version, str) and raw_version.strip() else '未知'
+            engine_version = raw_version.strip() if isinstance(raw_version, str) and raw_version.strip() else 'Unknown'
         except (OSError, ValueError, subprocess.SubprocessError):
-            engine_version, engine_tone = '未知（读取失败）', 'warning'
+            engine_version, engine_tone = 'Unknown (read failed)', 'warning'
     menu_field('BBR', congestion, tone=bbr_tone)
-    menu_field('sing-box 服务', service, tone=service_tone)
-    menu_field('sing-box 版本', engine_version, tone=engine_tone)
+    menu_field('sing-box service', service, tone=service_tone)
+    menu_field('sing-box version', engine_version, tone=engine_tone)
     print()
     menu_rule()
     print()
 
 
-def choose(title, options, back='取消', status=None):
+def choose(title, options, back='Cancel', status=None):
     """Select a value by its visible number; zero never selects an object."""
     options = list(options)
     if not options:
-        message('暂无可选项', tone='warning')
+        message('No options available', tone='warning')
         raise Cancelled
     while True:
         menu_heading(title)
         if status is not None:
             status()
-        groups = MENU_GROUPS.get(title, {}) if back != '取消' else {}
+        groups = MENU_GROUPS.get(title, {}) if back != 'Cancel' else {}
         if not groups:
-            menu_text('请选择操作：', tone='muted')
+            menu_text('Select an action:', tone='muted')
         for number, (_, label) in enumerate(options, 1):
             if number in groups:
                 if number > 1:
@@ -255,13 +272,13 @@ def choose(title, options, back='取消', status=None):
         print()
         menu_text(back, prefix='   0) ', tone=None, prefix_tone='warning')
         print()
-        prompt = styled('  ❯ ', 'accent') + f'请输入选项 [0-{len(options)}]: '
+        prompt = styled('  ❯ ', 'accent') + f'Select option [0-{len(options)}]: '
         answer = input(prompt).strip()
         if answer == '0':
             raise Cancelled
         if answer.isascii() and answer.isdecimal() and 1 <= int(answer) <= len(options):
             return options[int(answer) - 1][0]
-        message('编号无效，请重新选择', tone='warning')
+        message('Invalid selection; please try again', tone='warning')
 
 
 def select_record(records, title, kind):
@@ -270,11 +287,11 @@ def select_record(records, title, kind):
     for key, record in records.items():
         detail = ''
         if kind == 'users':
-            detail = '启用' if record['enabled'] else '停用'
+            detail = 'Enabled' if record['enabled'] else 'Disabled'
         elif kind == 'inbounds':
             settings = record.get('settings', {})
             detail = PROTOCOL_LABELS[record['protocol']]
-            detail += f' · {settings["public_host"]}:{settings.get("public_port", settings["port"])}' if settings else ' · 未配置'
+            detail += f' · {settings["public_host"]}:{settings.get("public_port", settings["port"])}' if settings else ' · Unconfigured'
         elif kind == 'egress':
             settings = record['settings']
             detail = f'{settings["server"]}:{settings["port"]}'
@@ -284,19 +301,19 @@ def select_record(records, title, kind):
 
 def user_node(manager, granted=True):
     state = manager.store.read()
-    uid = select_record(state['users'], '选择用户', 'users')
+    uid = select_record(state['users'], 'Select user', 'users')
     grants = state['users'][uid]['grants']
     nodes = {key: node for key, node in state['inbounds'].items() if (key in grants) == granted}
-    iid = select_record(nodes, '选择节点', 'inbounds')
+    iid = select_record(nodes, 'Select node', 'inbounds')
     return uid, iid, nodes[iid]['protocol']
 
 
 def confirm(warning):
-    return ask(warning + '\n确认？[y/N]', tone='warning').lower() == 'y'
+    return ask(warning + '\nConfirm? [y/N]', tone='warning').lower() == 'y'
 
 
 def record_item(branch, label, value, tone=None):
-    pad = max(1, 10 - display_width(label))
+    pad = max(1, 14 - display_width(label))
     prefix = styled(f'  {branch} {label}' + ' ' * pad, 'muted')
     print(prefix + (styled(str(value), tone) if tone else str(value)))
 
@@ -305,9 +322,9 @@ def show_records(manager, kind):
     state = manager.store.read()
     records = state[kind]
     if not records:
-        message('暂无记录', tone='warning')
+        message('No records found', tone='warning')
         return
-    menu_heading({'inbounds': '节点列表', 'users': '用户列表', 'egress': '出口列表'}[kind])
+    menu_heading({'inbounds': 'Node List', 'users': 'User List', 'egress': 'Egress List'}[kind])
     for number, record in enumerate(records.values(), 1):
         if number > 1:
             print()
@@ -318,31 +335,31 @@ def show_records(manager, kind):
             protocol = record['protocol']
             print(styled(f'  {number}. {record["name"]}', 'section')
                   + styled(f' · {PROTOCOL_LABELS[protocol]}', 'muted'))
-            rows = [('地址', f'{settings["public_host"]}:{settings.get("public_port", settings["port"])}' if settings else '未配置')]
+            rows = [('Address', f'{settings["public_host"]}:{settings.get("public_port", settings["port"])}' if settings else 'Unconfigured')]
             if settings:
                 listener = str(settings['port'])
                 if protocol != 'snell':
-                    listener += f' · SNI：{settings.get("server_name", "—")}'
-                rows.append(('监听端口', listener))
+                    listener += f' · SNI: {settings.get("server_name", "—")}'
+                rows.append(('Listen port', listener))
                 if 'hop_range' in settings:
-                    rows.append(('跳跃范围', settings['hop_range']))
-                for field, label in (('handshake', '握手目标'), ('path', 'WS 路径'),
-                                     ('connection_mode', '连接方式')):
+                    rows.append(('Hop range', settings['hop_range']))
+                for field, label in (('handshake', 'Handshake'), ('path', 'WS path'),
+                                     ('connection_mode', 'Mode')):
                     if field in settings:
                         rows.append((label, settings[field]))
             users = [user for user in state['users'].values()
                      if user['enabled'] and record['id'] in user['grants']]
-            label = '客户端配置' if protocol == 'snell' else '分享链接'
+            label = 'Client config' if protocol == 'snell' else 'Share link'
             for field_label, value in rows:
                 record_item('├─', field_label, value)
             if not settings:
-                record_item('└─', label, '节点未配置完整', tone='warning')
+                record_item('└─', label, 'Node configuration incomplete', tone='warning')
             elif not users:
-                record_item('└─', label, '无已启用的授权用户', tone='muted')
+                record_item('└─', label, 'No enabled authorized users', tone='muted')
             else:
-                record_item('└─', label, '含连接密钥，请勿公开', tone='warning')
+                record_item('└─', label, 'Contains credentials; do not share publicly', tone='warning')
                 for user in users:
-                    print(styled(f'     用户：{user["name"]}', 'accent'))
+                    print(styled(f'     User: {user["name"]}', 'accent'))
                     exported = export_user(state, user['id'], record['id'])
                     if protocol == 'snell':
                         node = exported['config']['outbounds'][1]
@@ -354,27 +371,27 @@ def show_records(manager, kind):
                     else:
                         print(exported['links'][0])
                         if protocol == 'hysteria2' and 'hop_range' in settings:
-                            print(styled(f'     端口跳跃提示：若客户端不支持链接中的端口段，请填写主端口 {settings["port"]} '
-                                         f'+ 端口跳跃 {settings["hop_range"]}（或改为 mport={settings["hop_range"]}）', 'muted'))
+                            print(styled(f'     Port hopping tip: if your client does not support port ranges in the URI, use primary port {settings["port"]} '
+                                         f'+ hop range {settings["hop_range"]} (or set mport={settings["hop_range"]})', 'muted'))
         elif kind == 'users':
-            badge = styled('● 启用', 'success') if record['enabled'] else styled('○ 停用', 'warning')
+            badge = styled('● Enabled', 'success') if record['enabled'] else styled('○ Disabled', 'warning')
             print(styled(f'  {number}. {record["name"]}', 'section') + '  ' + badge)
             if not record['grants']:
-                record_item('└─', '节点', '未开通', tone='muted')
+                record_item('└─', 'Node', 'None', tone='muted')
             else:
                 grants = list(record['grants'])
                 for index, iid in enumerate(grants):
                     binding = state['bindings'].get(f'{record["id"]}:{iid}', {})
                     active = binding.get('active')
-                    egress = state['egress'][active]['name'] if active else '直连'
+                    egress = state['egress'][active]['name'] if active else 'Direct'
                     branch = '└─' if index == len(grants) - 1 else '├─'
-                    record_item(branch, '节点', f'{state["inbounds"][iid]["name"]} · 出口：{egress}')
+                    record_item(branch, 'Node', f'{state["inbounds"][iid]["name"]} · Egress: {egress}')
         else:
             settings = record['settings']
             print(styled(f'  {number}. {record["name"]}', 'section')
                   + styled(f' · {record["protocol"].upper()}', 'muted'))
-            record_item('├─', '服务器', f'{settings["server"]}:{settings["port"]}')
-            record_item('└─', 'UDP', '声明支持，未验证' if settings['udp'] else '已阻止',
+            record_item('├─', 'Server', f'{settings["server"]}:{settings["port"]}')
+            record_item('└─', 'UDP', 'Declared supported (unverified)' if settings['udp'] else 'Blocked',
                         tone='warning' if settings['udp'] else 'muted')
 
 
@@ -391,68 +408,68 @@ def validated_field(label, validate, default=''):
         try:
             return validate(value)
         except ValidationError as error:
-            message(f'{error}，请重新输入（输入 0 取消）', tone='warning')
+            message(f'{error}; please re-enter (0 to cancel)', tone='warning')
 
 
 def parse_int(value, label):
     try:
         return int(value)
     except ValueError:
-        raise ValidationError(f'{label}必须是整数，请重新输入') from None
+        raise ValidationError(f'{label} must be an integer; please re-enter') from None
 
 
 def reality_target(public_host, previous):
     current = previous.get('server_name') or previous.get('handshake', '')
     if current and is_ip(current):
         current = ''
-    print('1) 手动输入目标域名（也可直接输入域名）\n2) 按节点入口推荐目标域名')
-    value = node_field('REALITY 目标网站域名', current)
+    print('1) Enter target domain manually (or type a domain directly)\n2) Recommend nearby targets from node entry IP')
+    value = node_field('REALITY target domain', current)
     if value == '2':
         ips = reality_neighbors.addresses(public_host) if public_host else []
         if ips:
-            entry = ips[0] if len(ips) == 1 else choose('选择节点入口 IPv4', [(ip, str(ip)) for ip in ips])
-            message(f'正在查询 {entry} 的邻居并验证握手，请稍候。', tone='info')
+            entry = ips[0] if len(ips) == 1 else choose('Select node entry IPv4', [(ip, str(ip)) for ip in ips])
+            message(f'Discovering neighbors for {entry} and testing TLS handshakes; please wait.', tone='info')
             rows, notes = reality_neighbors.recommend(entry, ips, previous.get('handshake_port', 443))
             for note in notes:
                 message(note, tone='warning')
             if rows:
-                selected = choose('选择 REALITY 握手目标', rows + [(None, '改为手动输入')])
+                selected = choose('Select REALITY handshake target', rows + [(None, 'Enter manually instead')])
                 if selected is not None:
                     return selected
         else:
-            message('入口没有可用的公网 IPv4，请手动输入目标域名。', tone='warning')
+            message('No public IPv4 available for entry host; enter the target domain manually.', tone='warning')
     elif value not in ('1', ''):
         return value
-    return node_field('输入目标域名', current)
+    return node_field('Target domain', current)
 
 
 def edit_node(manager, engine, adding=False):
     nodes = manager.store.read()['inbounds']
-    iid = None if adding else select_record(nodes, '选择节点', 'inbounds')
+    iid = None if adding else select_record(nodes, 'Select node', 'inbounds')
     inbound = nodes.get(iid, {})
-    print('回车使用默认值，0 取消')
+    print('Press Enter for default, 0 to cancel')
     if adding:
-        protocol = choose('选择协议', PROTOCOL_LABELS.items())
+        protocol = choose('Select protocol', PROTOCOL_LABELS.items())
         default = PROTOCOL_LABELS[protocol]
         names = {node['name'] for node in nodes.values()}
         number = 2
         while default in names:
             default = f'{PROTOCOL_LABELS[protocol]} {number}'
             number += 1
-        name = node_field('节点名称', default)
+        name = node_field('Node name', default)
     else:
         name = inbound['name']
-        print('节点名称：' + name + '（不可修改）')
+        print('Node name: ' + name + ' (immutable)')
         protocol = inbound['protocol']
-        print('协议：' + PROTOCOL_LABELS[protocol] + '（不可修改）')
+        print('Protocol: ' + PROTOCOL_LABELS[protocol] + ' (immutable)')
     previous = inbound.get('settings', {}) if protocol == inbound.get('protocol') else {}
     values = {**previous, **ask_inbound_ports(node_field, protocol, previous)}
     default_host = previous.get('public_host', '')
     if adding:
-        message('正在检测服务器公网 IP…', tone='info')
+        message('Detecting server public IP...', tone='info')
         addresses = network.public_addresses()
         default_host = addresses.get('ipv4') or addresses.get('ipv6', '')
-    values['public_host'] = validated_field('公网 IP 或域名', host, default_host)
+    values['public_host'] = validated_field('Public IP or domain', host, default_host)
     if protocol == 'reality':
         target = reality_target(values['public_host'], previous)
         values['handshake'] = values['server_name'] = target
@@ -460,14 +477,14 @@ def edit_node(manager, engine, adding=False):
         previous_domain = previous.get('server_name', '')
         default_domain = previous_domain if previous_domain and not is_ip(previous_domain) else (
             '' if is_ip(values['public_host']) else values['public_host'])
-        values['server_name'] = validated_field('证书域名', lambda value: domain(value, '证书域名'), default_domain)
+        values['server_name'] = validated_field('Certificate domain', lambda value: domain(value, 'Certificate domain'), default_domain)
         if protocol == 'hysteria2':
             def validate_hop(value):
                 if value == '-':
                     return None
                 hop_range({'hop_range': value})
                 return value
-            ports = validated_field('UDP 跳跃范围（例如 20000-30000；输入 - 关闭）',
+            ports = validated_field('UDP hop range (e.g. 20000-30000; enter - to disable)',
                                     validate_hop, previous.get('hop_range', '-'))
             if ports is None:
                 values.pop('hop_range', None)
@@ -475,25 +492,24 @@ def edit_node(manager, engine, adding=False):
                 values['hop_range'] = ports
         if protocol == 'cloudflare_ws':
             values['path'] = validated_field(
-                'WebSocket 路径' if previous.get('path') else 'WebSocket 路径（留空自动生成）',
+                'WebSocket path' if previous.get('path') else 'WebSocket path (leave blank to auto-generate)',
                 lambda value: websocket_path(value, previous.get('path')),
                 previous.get('path', ''))
     iid = configure(manager, engine, iid, values, name=name, protocol=protocol)
-    message('节点已添加' if adding else '节点已保存')
+    message('Node added' if adding else 'Node saved')
     if protocol == 'cloudflare_ws':
         settings = manager.store.read()['inbounds'][iid]['settings']
-        print('WebSocket 路径：' + settings['path'])
+        print('WebSocket path: ' + settings['path'])
         if settings.get('connection_mode') == 'cloudflare':
-            print('\nCloudflare 配置（需手动设置，程序不会自动修改）：')
-            print('保持橙云开启，在 Origin Rules（回源规则）中使用以下匹配表达式：')
+            print('\nCloudflare settings (configure manually; sbctl does not modify Cloudflare):')
+            print('Keep orange-cloud proxy enabled and create an Origin Rule matching:')
             print(f'(http.host eq "{settings["server_name"]}" and not starts_with('
                   'http.request.uri.path, "/.well-known/acme-challenge/"))')
-            print(f'Rewrite port（回源端口）：{settings["port"]}')
-            print('证书验证路径 /.well-known/acme-challenge/ 不要强制跳转 HTTPS，'
-                  '也不要被其他规则改写到节点端口。')
-            print('请在 VPS 防火墙和云安全组长期允许公网 TCP 80 到达源站；'
-                  '申请和自动续期均需要。')
-            print('验证期间由 sing-box 临时监听 TCP 80，不要另开服务占用该端口。')
+            print(f'Rewrite port: {settings["port"]}')
+            print('Do not force HTTPS redirect or rewrite /.well-known/acme-challenge/ to the node port.')
+            print('Keep public TCP port 80 open to this VPS in your firewall and cloud security group '
+                  'for certificate issuance and automatic renewal.')
+            print('sing-box listens on TCP 80 temporarily during ACME validation; do not bind another service to port 80.')
 
 
 def node_action(action, manager, engine):
@@ -503,57 +519,57 @@ def node_action(action, manager, engine):
         edit_node(manager, engine, adding=action == 2)
     elif action == 4:
         state = manager.store.read()
-        iid = select_record(state['inbounds'], '删除节点', 'inbounds')
+        iid = select_record(state['inbounds'], 'Delete node', 'inbounds')
         count = sum(iid in user['grants'] for user in state['users'].values())
-        if confirm(f'删除节点「{state["inbounds"][iid]["name"]}」及 {count} 个用户的节点权限和对应出口绑定；旧连接失效。'):
+        if confirm(f'Delete node "{state["inbounds"][iid]["name"]}", revoking access and egress bindings for {count} user(s); existing connections will drop.'):
             manager.delete_inbound(iid)
-            message('节点已删除')
+            message('Node deleted')
 
 
 def user_action(action, manager):
     if action == 1:
         show_records(manager, 'users')
     elif action in (2, 3):
-        name = ask('用户名')
+        name = ask('Username')
         if action == 2:
             manager.add_user(name)
         else:
             manager.add_user_all(name)
-        message('用户已添加' if action == 2 else '用户已添加，已开通全部节点')
+        message('User added' if action == 2 else 'User added with access to all nodes')
     elif action in (5, 6, 7):
         uid, iid, protocol = user_node(manager, granted=action != 5)
         if action == 5:
             manager.grant(uid, iid)
-            message('节点已开通')
+            message('Node access granted')
         elif action == 6:
-            if confirm('将取消此节点权限，并移除对应出口设置。'):
+            if confirm('This will revoke access to this node and remove its egress bindings.'):
                 manager.revoke(uid, iid)
-                message('节点权限已取消')
+                message('Node access revoked')
         else:
-            label = '客户端配置' if protocol == 'snell' else '分享链接'
-            if confirm(f'旧连接密钥将失效，请到“节点管理 > 查看节点”获取新{label}并更新客户端。'):
+            label = 'client config' if protocol == 'snell' else 'share link'
+            if confirm(f'The old credential will be invalidated. Get the new {label} in "Nodes > List nodes" and update your client.'):
                 manager.reset_credential(uid, iid)
-                message('连接密钥已重置')
+                message('Credential reset')
     else:
-        uid = select_record(manager.store.read()['users'], '选择用户', 'users')
+        uid = select_record(manager.store.read()['users'], 'Select user', 'users')
         if action == 4:
-            enabled = choose('用户状态', ((True, '启用'), (False, '停用（不能连接，保留设置）')))
+            enabled = choose('User status', ((True, 'Enable'), (False, 'Disable (blocks access, keeps settings)')))
             manager.set_enabled(uid, enabled)
-            message('用户已启用' if enabled else '用户已停用')
-        elif confirm('删除后无法直接撤销，全部节点权限和出口设置将被移除。'):
+            message('User enabled' if enabled else 'User disabled')
+        elif confirm('Deletion cannot be undone; all node grants and egress bindings will be removed.'):
             manager.delete_user(uid)
-            message('用户已删除')
+            message('User deleted')
 
 
 def edit_egress(manager, profile=None):
-    link = ask('节点分享链接（支持 http、socks5、ss；输入可见，含账号密码请勿公开；0 取消）')
+    link = ask('Proxy share link (supports http, socks5, ss; input is visible, do not share credentials; 0 to cancel)')
     if link == '0':
         raise Cancelled
     protocol, settings, link_name = parse_link(link)
     default = link_name or (profile['name'] if profile else protocol.upper())
-    name = ask(f'出口名称（回车使用 {default}）') or default
+    name = ask(f'Egress name (Enter for {default})') or default
     if protocol != 'http':
-        settings['udp'] = ask('支持 UDP？[y/N]').lower() == 'y'
+        settings['udp'] = ask('Supports UDP? [y/N]').lower() == 'y'
     manager.save_egress(name, protocol, settings, profile['id'] if profile else None)
 
 
@@ -562,64 +578,64 @@ def egress_action(action, manager):
         show_records(manager, 'egress')
     elif action == 2:
         edit_egress(manager)
-        message('出口已添加')
+        message('Egress added')
     elif action in (5, 6):
         uid, iid, _ = user_node(manager)
         state = manager.store.read()
         if action == 5:
-            options = [(None, '直连（DIRECT）')]
+            options = [(None, 'Direct (DIRECT)')]
             options.extend((key, record['name'] + f' · {record["settings"]["server"]}:{record["settings"]["port"]}')
                            for key, record in state['egress'].items())
-            eid = choose('选择出口', options)
+            eid = choose('Select egress', options)
             manager.bind(uid, iid, eid)
-            message('出口已切换')
+            message('Egress switched')
         else:
             saved = state['bindings'].get(f'{uid}:{iid}', {}).get('saved', [])
             profiles = {key: state['egress'][key] for key in saved}
-            eid = select_record(profiles, '选择已保存的出口', 'egress')
+            eid = select_record(profiles, 'Select saved egress', 'egress')
             manager.unbind(uid, iid, eid)
-            message('已移除保存的出口')
+            message('Saved egress removed')
     else:
         state = manager.store.read()
-        eid = select_record(state['egress'], '选择出口', 'egress')
+        eid = select_record(state['egress'], 'Select egress', 'egress')
         profile = state['egress'][eid]
         if action == 4:
             result = driver(profile['protocol']).test_connection(profile)
             message(result['note'], tone='warning')
         elif action == 3:
             edit_egress(manager, profile)
-            message('出口已保存')
-        elif confirm('删除出口后无法直接撤销。'):
+            message('Egress saved')
+        elif confirm('Deleting an egress cannot be undone.'):
             manager.delete_egress(eid)
-            message('出口已删除')
+            message('Egress deleted')
 
 
 def forward_action(action, manager):
     records = manager.store.read().get('forwards', {})
     if action == 1:
         if not records:
-            message('暂无端口转发', tone='warning')
+            message('No port forwards configured', tone='warning')
             return
-        menu_heading('端口转发列表')
+        menu_heading('Port Forward List')
         for number, record in enumerate(records.values(), 1):
             network = 'TCP + UDP' if record['network'] == 'both' else record['network'].upper()
             menu_text(f'{record["name"]} · {network} · [{record["listen"]}]:{record["listen_port"]}'
-                      f' → [{record["target"]}]:{record["target_port"]} · 直连',
+                      f' → [{record["target"]}]:{record["target_port"]} · Direct',
                       prefix=f'  {number:>2}) ', tone=None, prefix_tone='accent')
     elif action in (2, 3):
         key, previous = None, {}
         if action == 3:
-            key = choose('编辑转发', ((key, f'{r["name"]} · {r["network"]} · [{r["listen"]}]:{r["listen_port"]}')
-                                        for key, r in records.items()))
+            key = choose('Edit forward', ((key, f'{r["name"]} · {r["network"]} · [{r["listen"]}]:{r["listen_port"]}')
+                                          for key, r in records.items()))
             previous = records[key]
-        print('回车保留当前值，0 取消。监听公网地址会开放转发端口；请自行配置防火墙。' if previous else
-              '回车使用默认值，0 取消。监听公网地址会开放转发端口；请自行配置防火墙。')
-        name = node_field('转发名称', previous.get('name', '端口转发'))
-        listen = node_field('监听 IP', previous.get('listen', '0.0.0.0'))
-        choice = node_field('协议：1 TCP + UDP，2 TCP，3 UDP',
+        print('Press Enter to keep current value, 0 to cancel. Listening on a public address exposes the forwarded port; configure your firewall accordingly.' if previous else
+              'Press Enter for default, 0 to cancel. Listening on a public address exposes the forwarded port; configure your firewall accordingly.')
+        name = node_field('Forward name', previous.get('name', 'Port Forward'))
+        listen = node_field('Listen IP', previous.get('listen', '0.0.0.0'))
+        choice = node_field('Protocol: 1 TCP + UDP, 2 TCP, 3 UDP',
                             {'both': '1', 'tcp': '2', 'udp': '3'}[previous.get('network', 'both')])
         if choice not in ('1', '2', '3'):
-            raise ValueError('请选择 1、2 或 3')
+            raise ValueError('Please choose 1, 2, or 3')
         network = {'1': 'both', '2': 'tcp', '3': 'udp'}[choice]
 
         def check_listener(values):
@@ -641,16 +657,16 @@ def forward_action(action, manager):
 
         target = None
         while True:
-            port = parse_int(node_field('监听端口', str(previous.get('listen_port', ''))), '监听端口')
+            port = parse_int(node_field('Listen port', str(previous.get('listen_port', ''))), 'Listen port')
             values = validate_forward_listener({'listen': listen, 'listen_port': port, 'network': network})
             try:
                 check_listener(values)
             except PortInUse as error:
-                message(f'{error}。请重新输入监听端口，输入 0 取消', tone='warning')
+                message(f'{error}. Re-enter listen port (0 to cancel)', tone='warning')
                 continue
             if target is None:
-                target = node_field('目标 IP 或域名', previous.get('target', ''))
-                target_port = parse_int(node_field('目标端口', str(previous.get('target_port', ''))), '目标端口')
+                target = node_field('Target IP or domain', previous.get('target', ''))
+                target_port = parse_int(node_field('Target port', str(previous.get('target_port', ''))), 'Target port')
             try:
                 check_listener(values)
                 entry = {'name': name, **values, 'target': target, 'target_port': target_port}
@@ -660,42 +676,42 @@ def forward_action(action, manager):
                     manager.update_forward(key, entry)
                 break
             except PortInUse as error:
-                message(f'{error}。请重新输入监听端口，输入 0 取消', tone='warning')
+                message(f'{error}. Re-enter listen port (0 to cancel)', tone='warning')
         if manager.store.read().get('deployed'):
-            message('转发已保存并已生效')
+            message('Forward saved and applied')
         else:
-            message('转发已保存；首次使用请到“服务管理”检查配置并启动服务')
+            message('Forward saved; run "Service > Validate config and start service" on first setup')
     elif action == 4:
-        key = choose('删除转发', ((key, f'{r["name"]} · {r["network"]} · [{r["listen"]}]:{r["listen_port"]}')
-                                    for key, r in records.items()))
-        if confirm(f'删除转发「{records[key]["name"]}」，对应端口将停止转发。'):
+        key = choose('Delete forward', ((key, f'{r["name"]} · {r["network"]} · [{r["listen"]}]:{r["listen_port"]}')
+                                        for key, r in records.items()))
+        if confirm(f'Delete forward "{records[key]["name"]}"; traffic on this port will stop.'):
             manager.delete_forward(key)
-            message('转发已删除')
+            message('Forward deleted')
 
 
 def show_certificates(manager):
     result = inspect(manager.store.read(), manager.store.directory / 'acme')
     for domain in result['domains']:
-        print('\n域名：' + domain['domain'])
-        print('  解析：' + (domain.get('dns_error') or '、'.join(domain['addresses'])))
+        print('\nDomain: ' + domain['domain'])
+        print('  DNS: ' + (domain.get('dns_error') or ', '.join(domain['addresses'])))
     for certificate in result['certificates']:
-        print('\n证书：' + certificate['file'])
-        print('  ' + certificate['error'] if 'error' in certificate else '  到期：' + str(certificate['expires']))
+        print('\nCertificate: ' + certificate['file'])
+        print('  ' + certificate['error'] if 'error' in certificate else '  Expires: ' + str(certificate['expires']))
     if not result['domains'] and not result['certificates']:
-        message('暂无证书记录', tone='warning')
-    message('检查范围：DNS、本地证书', tone='warning')
+        message('No certificate records found', tone='warning')
+    message('Scope: DNS and local certificates only', tone='warning')
 
 
 def service_action(action, manager, deployment):
     if action == 1:
         active = deployment.service.active()
-        message('服务运行中' if active else '服务未运行，请启动服务或查看日志',
+        message('Service is running' if active else 'Service is not running; start the service or inspect logs',
                 tone='success' if active else 'warning')
     elif action == 2:
         def activate(state):
             state['deployed'] = True
         manager.store.update(activate)
-        message('配置已生效，服务和端口检查通过')
+        message('Configuration applied; service and port checks passed')
     elif action == 3:
         deployment.service.logs()
     elif action == 4:
@@ -707,27 +723,27 @@ def service_action(action, manager, deployment):
 def maintenance_action(action, manager, deployment):
     if action == 1:
         from sbctl.system.maintenance import update
-        message('将从安装来源仓库 main 获取最新安装脚本；保留数据和配置。'
-                '安装器会确认更新，运行中的服务可能短暂中断。', tone='warning')
+        message('Fetching the latest installer from the source repository main branch; data and config are preserved. '
+                'The installer will ask for confirmation and active connections may briefly drop.', tone='warning')
         update()
     elif action == 2:
         from sbctl.system.kernel import upgrade
-        version = ask('sing-box 版本（1.14.x，不加 v；留空升级最新稳定版，0 取消）')
+        version = ask('sing-box version (1.14.x without leading v; leave blank for latest stable, 0 to cancel)')
         if version == '0':
             raise Cancelled
-        target = version or '最新 1.14.x 稳定版'
-        if confirm(f'将替换 sing-box 程序为 {target}；运行中的服务会重启，连接可能短暂中断。'):
+        target = version or 'latest 1.14.x stable'
+        if confirm(f'Replace sing-box binary with {target}; running service will restart and connections may briefly drop.'):
             upgraded = upgrade(deployment, version or None)
-            message(f'sing-box 已升级至 {upgraded}' if upgraded else 'sing-box 已升级')
+            message(f'sing-box upgraded to {upgraded}' if upgraded else 'sing-box upgraded')
     elif action == 3:
         from sbctl.system.maintenance import uninstall, uninstall_paths
-        warning = ('卸载将停止并移除 sbctl-sing-box.service，永久删除以下路径，'
-                   '包括全部用户、节点、密钥、证书缓存、备份和 sbctl 指令：\n'
+        warning = ('Uninstall will stop and remove sbctl-sing-box.service and permanently delete these paths, '
+                   'including all users, nodes, credentials, certificate cache, backups, and the sbctl command:\n'
                    + '\n'.join(str(path) for path in uninstall_paths())
-                   + '\n无法撤销。手动导出到其他目录的文件和系统依赖不会删除。')
+                   + '\nThis cannot be undone. Files exported elsewhere and system packages are not removed.')
         if confirm(warning):
             uninstall()
-            message('已卸载全部安装文件、数据、配置和 sbctl 指令')
+            message('Removed all installed files, data, config, and the sbctl command')
             return True
 
 
@@ -735,56 +751,56 @@ def backup_action(action, manager, deployment):
     if action in (2, 3):
         files = sorted(path.name for path in deployment.backups.glob('*.json'))
         if action == 2:
-            print('\n'.join(files) if files else '暂无备份')
+            print('\n'.join(files) if files else 'No backups found')
             return
-        name = choose('选择备份', ((name, name) for name in files))
-        if confirm('将替换当前用户、节点、出口和配置，并重启服务；当前设置会另存备份。'):
+        name = choose('Select backup', ((name, name) for name in files))
+        if confirm('This will replace current users, nodes, egresses, and config, and restart the service; current state will be backed up first.'):
             with manager.store.locked():
                 deployment.restore(name)
-            message('备份已恢复')
+            message('Backup restored')
     elif action == 1:
         with manager.store.locked():
             name = deployment.backup()
-        message('已创建备份：', name)
+        message('Backup created:', name)
     else:
-        keep = parse_int(ask('保留份数（至少 1）'), '保留份数')
+        keep = parse_int(ask('Retention count (at least 1)'), 'Retention count')
         if keep < 1:
-            raise ValidationError('至少保留 1 份备份')
-        if confirm(f'将保留最近 {keep} 份备份，多余旧备份会被删除。'):
+            raise ValidationError('Retention count must be at least 1')
+        if confirm(f'Keep the latest {keep} backup(s) and delete older backups.'):
             with manager.store.locked():
                 state = manager.store._read()
                 state['backup_keep'] = keep
                 atomic_write(manager.store.path, encode(state))
                 deployment.prune(keep)
-            message('备份保留数量已更新')
+            message('Backup retention count updated')
 
 
 def network_action(action, manager):
     if action == 1:
         state = manager.store.read()
         enabled = state.get('direct_ipv4_only', False)
-        menu_text('当前状态：' + ('已开启' if enabled else '已关闭'))
-        menu_text('开启后，使用 VPS 本机出口的所有节点仅通过 IPv4 访问网站和其他目标；'
-                  '无法访问仅支持 IPv6 的目标。')
-        menu_text('不修改服务器全局网络设置。')
-        menu_text('不影响客户端通过 IPv6 连接节点，不影响端口转发；'
-                  '使用代理出口的流量不受此设置控制。')
-        selected = choose('节点流量仅用 IPv4', ((True, '开启'), (False, '关闭')))
+        menu_text('Current status: ' + ('Enabled' if enabled else 'Disabled'))
+        menu_text('When enabled, all nodes using direct VPS egress reach destinations over IPv4 only; '
+                  'IPv6-only destinations will not be reachable.')
+        menu_text('Does not modify server-wide network settings.')
+        menu_text('Does not affect IPv6 client connections to nodes or port forwarding; '
+                  'traffic routed through proxy egresses is unaffected.')
+        selected = choose('IPv4-only outbound for nodes', ((True, 'Enable'), (False, 'Disable')))
         if selected == enabled:
-            message('设置未改变')
+            message('Setting unchanged')
             return
-        status = '开启' if selected else '关闭'
-        if confirm(f'将{status}“节点流量仅用 IPv4”。已部署时会检查配置并重启服务，连接可能短暂中断。'):
+        status = 'Enable' if selected else 'Disable'
+        if confirm(f'{status} "IPv4-only outbound for nodes". If deployed, config will be checked and service restarted (connections may briefly drop).'):
             manager.set_direct_ipv4_only(selected)
-            message('节点流量仅用 IPv4已' + status)
+            message('IPv4-only outbound for nodes ' + ('enabled' if selected else 'disabled'))
             if not state.get('deployed'):
-                message('设置已保存；首次使用请到“服务管理”检查配置并启动服务', tone='warning')
+                message('Setting saved; run "Service > Validate config and start service" on first setup', tone='warning')
     elif action == 2:
-        if confirm('将修改全机 TCP 默认拥塞控制为 BBR、默认队列为 fq，并写入 '
-                   '/etc/sysctl.d/99-sbctl-bbr.conf 持久保存；影响不只限于 sing-box。'
-                   '不更换内核，不重启服务。'):
+        if confirm('This will set host-wide TCP default congestion control to BBR and default qdisc to fq, '
+                   'persisting to /etc/sysctl.d/99-sbctl-bbr.conf (affects more than sing-box). '
+                   'Does not replace the kernel or restart sing-box.'):
             bbr.enable()
-            message('BBR 已开启，fq / bbr 运行参数已检查，重启配置已保存')
+            message('BBR enabled; runtime fq / bbr parameters verified and sysctl config saved')
 
 
 def run(manager, engine, deployment):
@@ -792,12 +808,12 @@ def run(manager, engine, deployment):
     while True:
         try:
             if section is None:
-                section = choose('主菜单', ((number, menu[0]) for number, menu in enumerate(MENUS, 1)),
-                                 back='退出', status=lambda: main_status(deployment, engine))
+                section = choose('Main Menu', ((number, menu[0]) for number, menu in enumerate(MENUS, 1)),
+                                 back='Exit', status=lambda: main_status(deployment, engine))
                 continue
             title, labels = MENUS[section - 1]
             try:
-                action = choose(title, enumerate(labels, 1), back='返回')
+                action = choose(title, enumerate(labels, 1), back='Back')
             except Cancelled:
                 section = None
                 continue
@@ -822,7 +838,7 @@ def run(manager, engine, deployment):
             if section is None:
                 return 0
         except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
-            message(f'操作未完成：{error}', tone='error')
+            message(f'Operation failed: {error}', tone='error')
         except (EOFError, KeyboardInterrupt):
-            print('\n已退出')
+            print('\nExited')
             return 0

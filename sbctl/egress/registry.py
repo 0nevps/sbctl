@@ -6,5 +6,5 @@ DRIVERS = {'http': http, 'socks5': socks5, 'ss': shadowsocks}
 
 def driver(protocol):
     if protocol not in DRIVERS:
-        raise ValidationError('出口协议不支持，目前仅支持 HTTP、SOCKS5、SS')
+        raise ValidationError('Unsupported egress protocol; only HTTP, SOCKS5, and SS are supported')
     return DRIVERS[protocol]

@@ -38,10 +38,9 @@ class CliWordingTests(unittest.TestCase):
     def test_network_menu_rejects_removed_help_option(self):
         before = self.store.path.read_bytes()
         output, prompts = self.run_menu(['7', '3', '0', '0'])
-        self.assertNotIn('术语帮助', output)
-        self.assertNotIn('独立的连接身份', output)
-        self.assertIn('编号无效', output)
-        self.assertIn('请输入选项 [0-2]', prompts)
+        self.assertNotIn('Help', output)
+        self.assertIn('Invalid selection', output)
+        self.assertIn('Select option [0-2]', prompts)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_service_status_uses_connected_service(self):
@@ -50,30 +49,30 @@ class CliWordingTests(unittest.TestCase):
         deployment.service.active.return_value = True
         output, _ = self.run_menu(['5', '1', '0', '0'], deployment)
         self.assertEqual(3, deployment.service.active.call_count)
-        self.assertIn('服务运行中', output)
+        self.assertIn('Service is running', output)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_delete_cancellation_warns_and_preserves_data(self):
         before = self.store.path.read_bytes()
         _, prompts = self.run_menu(['2', '8', '1', 'no', '0', '0'])
-        self.assertIn('删除后无法直接撤销', prompts)
-        self.assertIn('全部节点权限和出口设置', prompts)
+        self.assertIn('cannot be undone', prompts)
+        self.assertIn('all node grants and egress bindings', prompts)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_reset_requires_confirmation_and_invalidates_old_credential(self):
         before = self.store.read()['users'][self.user]['grants'][self.node]
         _, prompts = self.run_menu(['2', '7', '1', '1', 'no', '7', '1', '1', 'y', '0', '0'])
-        self.assertIn('旧连接密钥将失效', prompts)
-        self.assertIn('节点管理 > 查看节点', prompts)
-        self.assertIn('获取新分享链接并更新客户端', prompts)
+        self.assertIn('old credential will be invalidated', prompts)
+        self.assertIn('Nodes > List nodes', prompts)
+        self.assertIn('share link', prompts)
         self.assertNotEqual(before, self.store.read()['users'][self.user]['grants'][self.node])
 
     def test_direct_is_explicit_and_keeps_saved_egress(self):
         egress = self.add_proxy()
         self.manager.bind(self.user, self.node, egress)
         output, prompts = self.run_menu(['3', '5', '1', '1', '', '1', '0', '0'])
-        self.assertIn('1) 直连（DIRECT）', output)
-        self.assertIn('编号无效', output)
+        self.assertIn('1) Direct (DIRECT)', output)
+        self.assertIn('Invalid selection', output)
         self.assertNotIn('ID', prompts)
         binding = self.store.read()['bindings'][f'{self.user}:{self.node}']
         self.assertIsNone(binding['active'])
@@ -86,15 +85,15 @@ class CliWordingTests(unittest.TestCase):
         (deployment.backups / 'backup.json').touch()
         output, prompts = self.run_menu(['6', '3', '1', 'no', '0', '0'], deployment)
         self.assertIn('backup.json', output)
-        self.assertIn('替换当前用户、节点、出口和配置，并重启服务', prompts)
-        self.assertIn('当前设置会另存备份', prompts)
+        self.assertIn('replace current users, nodes, egresses, and config, and restart the service', prompts)
+        self.assertIn('backed up first', prompts)
         deployment.restore.assert_not_called()
 
     def test_upgrade_cancellation_warns_and_does_not_upgrade(self):
         with patch('sbctl.system.kernel.upgrade') as upgrade:
             _, prompts = self.run_menu(['8', '2', '1.14.4', 'no', '0', '0'], Mock())
-        self.assertIn('连接可能短暂中断', prompts)
-        self.assertIn('不加 v', prompts)
+        self.assertIn('connections may briefly drop', prompts)
+        self.assertIn('without leading v', prompts)
         upgrade.assert_not_called()
 
     def test_enable_and_disable_use_numbered_choices(self):
@@ -107,20 +106,20 @@ class CliWordingTests(unittest.TestCase):
     def test_duplicate_username_explains_how_to_continue(self):
         before = self.store.path.read_bytes()
         output, _ = self.run_menu(['2', '2', 'Alice', '0', '0'])
-        self.assertIn('这个用户名已存在，请换一个名称', output)
+        self.assertIn('Username already exists; choose a different name', output)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_cancel_object_selection_keeps_current_submenu_and_state(self):
         before = self.store.path.read_bytes()
         output, _ = self.run_menu(['2', '8', '0', '0', '0'])
-        self.assertIn('Alice · 启用', output)
+        self.assertIn('Alice · Enabled', output)
         self.assertEqual(before, self.store.path.read_bytes())
-        self.assertNotIn('删除后无法', output)
+        self.assertNotIn('cannot be undone', output)
 
     def test_empty_selection_returns_without_error(self):
         output, _ = self.run_menu(['3', '7', '0', '0'])
-        self.assertIn('暂无可选项', output)
-        self.assertNotIn('操作未完成', output)
+        self.assertIn('No options available', output)
+        self.assertNotIn('Operation failed', output)
 
     def test_ungranted_nodes_are_not_offered_for_binding(self):
         self.manager.add_inbound('not-allowed', 'hysteria2')
@@ -137,8 +136,8 @@ class CliWordingTests(unittest.TestCase):
         output, prompts = self.run_menu(['1', '2', '2', 'new-node', '', 'node.example', '', '', '0', '0'])
         node = next(node for node in self.store.read()['inbounds'].values() if node['name'] == 'new-node')
         self.assertEqual('hysteria2', node['protocol'])
-        self.assertIn('选择协议', output)
-        self.assertNotIn('输入上面对应的英文值', prompts)
+        self.assertIn('Select protocol', output)
+        self.assertNotIn('protocol key', prompts)
 
     def test_edit_node_uses_selection_and_preserves_generated_path(self):
         websocket = self.manager.add_inbound('WS', 'cloudflare_ws')
@@ -165,7 +164,7 @@ class CliWordingTests(unittest.TestCase):
     def test_add_user_all_without_nodes_does_not_create_user(self):
         empty = StateStore(Path(self.temp.name) / 'empty')
         manager = Manager(empty)
-        with self.assertRaisesRegex(ValueError, '暂无节点'):
+        with self.assertRaisesRegex(ValueError, 'No nodes available'):
             manager.add_user_all('Bob')
         self.assertEqual({}, empty.read()['users'])
 
@@ -190,18 +189,18 @@ class CliWordingTests(unittest.TestCase):
     def test_user_menu_rejects_removed_export_option(self):
         before = self.store.path.read_bytes()
         output, prompts = self.run_menu(['2', '9', '0', '0'])
-        self.assertNotIn('导出客户端配置', output)
-        self.assertNotIn('[客户端]', output)
-        self.assertNotIn('保存到新目录', prompts)
-        self.assertIn('编号无效', output)
-        self.assertIn('请输入选项 [0-8]', prompts)
+        self.assertNotIn('Export client config', output)
+        self.assertNotIn('[Client]', output)
+        self.assertNotIn('Save to directory', prompts)
+        self.assertIn('Invalid selection', output)
+        self.assertIn('Select option [0-8]', prompts)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_remove_saved_egress_still_protects_active_binding(self):
         egress = self.add_proxy()
         self.manager.bind(self.user, self.node, egress)
         output, _ = self.run_menu(['3', '6', '1', '1', '1', '0', '0'])
-        self.assertIn('出口正在使用', output)
+        self.assertIn('currently active', output)
         self.assertEqual(egress, self.store.read()['bindings'][f'{self.user}:{self.node}']['active'])
 
     def test_selecting_another_user_does_not_modify_first_user(self):
@@ -232,10 +231,10 @@ class CliWordingTests(unittest.TestCase):
         self.assertEqual('other.example.com', profile['settings']['server'])
         self.assertTrue(profile['settings']['udp'])
         with patch('sbctl.cli.driver') as driver:
-            driver.return_value.test_connection.return_value = {'note': '仅认证通过，未验证 UDP'}
+            driver.return_value.test_connection.return_value = {'note': 'Auth passed; UDP not verified'}
             output, _ = self.run_menu(['3', '4', '1', '0', '0'])
             driver.return_value.test_connection.assert_called_once_with(profile)
-        self.assertIn('未验证 UDP', output)
+        self.assertIn('UDP not verified', output)
         self.run_menu(['3', '7', '1', 'y', '0', '0'])
         self.assertEqual({}, self.store.read()['egress'])
 
@@ -253,18 +252,18 @@ class CliWordingTests(unittest.TestCase):
         deployment.prune.assert_called_once_with(2)
         self.assertTrue(self.store.read()['deployed'])
         self.assertEqual(2, self.store.read()['backup_keep'])
-        self.assertIn('配置已生效，服务和端口检查通过', output)
-        self.assertNotIn('请用客户端测试连接', output)
+        self.assertIn('Configuration applied; service and port checks passed', output)
+        self.assertNotIn('Test with your client', output)
 
     def test_certificate_output_is_not_raw_json(self):
         result = {'domains': [{'domain': 'node.example', 'addresses': ['192.0.2.1']}],
                   'certificates': [{'file': 'node.crt', 'expires': 'Jan 1 2030'}]}
         with patch('sbctl.cli.inspect', return_value=result):
             output, _ = self.run_menu(['5', '4', '0', '0'], Mock())
-        self.assertIn('域名：node.example', output)
-        self.assertIn('到期：Jan 1 2030', output)
-        self.assertIn('检查范围：DNS、本地证书', output)
-        self.assertNotIn('不代表签发或续期成功', output)
+        self.assertIn('Domain: node.example', output)
+        self.assertIn('Expires: Jan 1 2030', output)
+        self.assertIn('Scope: DNS and local certificates only', output)
+        self.assertNotIn('does not guarantee issuance', output)
         self.assertNotIn('"domains"', output)
 
     def test_backup_retention_cancellation_does_not_prune(self):

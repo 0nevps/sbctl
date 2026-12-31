@@ -45,7 +45,7 @@ class SnellTests(unittest.TestCase):
         iid, node = next(iter(self.store.read()['inbounds'].items()))
         self.assertEqual('snell', node['protocol'])
         self.assertEqual({'port': 443, 'public_port': 443, 'public_host': '192.0.2.10'}, node['settings'])
-        self.assertNotIn('证书域名', output)
+        self.assertNotIn('Certificate domain', output)
         uid = self.manager.add_user('Alice')
         self.manager.grant(uid, iid)
         psk = self.store.read()['users'][uid]['grants'][iid]
@@ -77,9 +77,9 @@ class SnellTests(unittest.TestCase):
         bob = self.manager.add_user('Bob')
         self.manager.set_enabled(alice, False)
         before = self.store.path.read_bytes()
-        with self.assertRaisesRegex(ValidationError, '已有授权用户'):
+        with self.assertRaisesRegex(ValidationError, 'already has an authorized user'):
             self.manager.grant(bob, iid)
-        with self.assertRaisesRegex(ValidationError, '已有授权用户'):
+        with self.assertRaisesRegex(ValidationError, 'already has an authorized user'):
             self.manager.add_user_all('Carol')
         self.assertEqual(before, self.store.path.read_bytes())
         self.manager.revoke(alice, iid)

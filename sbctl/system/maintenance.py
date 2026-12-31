@@ -28,7 +28,7 @@ def update():
     metadata = INSTALL_DIR / 'current' / '.source-repository'
     repository = metadata.read_text().strip() if metadata.exists() else DEFAULT_REPOSITORY
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
-        raise ValidationError('安装来源仓库格式无效，已停止更新，请检查 .source-repository')
+        raise ValidationError('Invalid source repository format in .source-repository; update aborted')
     # Keep the downloaded script separate from our working directory and let the
     # installer perform its own confirmation, locking, backups, and rollback.
     with tempfile.TemporaryDirectory(prefix='sbctl-update-') as directory:
@@ -55,7 +55,7 @@ def exclusive_lock(path):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValidationError('另一个安装、更新或数据操作正在进行，请等待完成后重试') from None
+            raise ValidationError('Another install, update, or state operation is in progress; try again after it finishes') from None
         yield
     finally:
         os.close(fd)
@@ -75,16 +75,16 @@ def uninstall():
     # service. A symlink at a managed path is removed, never followed.
     for path in (*paths, INSTALL_LOCK):
         if path.parent.resolve() != path.parent or (not path.is_symlink() and path.is_mount()):
-            raise ValidationError(f'卸载路径包含重定向的父目录或挂载点，已停止：{path}')
+            raise ValidationError(f'Uninstall path includes a redirected parent or mount point; aborted: {path}')
         if path.is_dir() and not path.is_symlink():
             for directory, children, _ in os.walk(path, followlinks=False):
                 for name in children:
                     child = Path(directory) / name
                     if not child.is_symlink() and child.is_mount():
-                        raise ValidationError(f'卸载目录内包含挂载点，已停止：{child}')
+                        raise ValidationError(f'Uninstall directory contains a mount point; aborted: {child}')
     with exclusive_lock(INSTALL_LOCK):
         if DATA_DIR.is_symlink():
-            raise ValidationError('数据目录是符号链接，已停止卸载，请先检查实际数据位置')
+            raise ValidationError('Data directory is a symlink; uninstall aborted—inspect the actual data location first')
         if DATA_DIR.exists():
             with exclusive_lock(DATA_DIR / 'state.lock'):
                 _uninstall_files(paths)

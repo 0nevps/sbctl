@@ -13,7 +13,7 @@ class PortInUse(ValidationError):
 
 def text(value, label):
     if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
-        raise ValidationError(f'{label}不能为空，也不能包含换行、制表符等控制字符。请重新输入')
+        raise ValidationError(f'{label} cannot be empty or contain control characters. Please re-enter')
     return value.strip()
 
 

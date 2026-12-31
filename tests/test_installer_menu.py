@@ -39,7 +39,7 @@ class InstallerMenuTests(unittest.TestCase):
             result = subprocess.run(['bash', '-c', function + '\nopen_menu'],
                                     input='', capture_output=True, text=True, timeout=10)
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertEqual('运行 sudo sbctl 打开菜单。\n', result.stdout)
+            self.assertEqual('Run sudo sbctl to open the menu.\n', result.stdout)
 
     def test_menu_update_can_skip_nested_menu_and_release_locks(self):
         function = self.function.replace('/usr/local/bin/sbctl', 'exit 99')
@@ -59,7 +59,7 @@ class InstallerMenuTests(unittest.TestCase):
             '--sing-box /opt/sbctl/current/sing-box "$@"', wrapper)
 
     def test_first_and_repeat_install_open_menu_after_success(self):
-        self.assertNotIn('无需重复安装', self.source)
-        self.assertNotIn('程序安装完成，即将打开管理菜单', self.source)
+        self.assertNotIn('already installed', self.source)
+        self.assertNotIn('opening menu shortly', self.source)
         completion = self.source[self.source.index('rollback_ready=0\n'):]
         self.assertTrue(completion.endswith('\nopen_menu\n'))

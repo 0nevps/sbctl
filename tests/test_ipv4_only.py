@@ -162,13 +162,14 @@ class IPv4OnlyTests(unittest.TestCase):
 
     def test_cli_status_enable_disable_and_confirmation(self):
         output, prompts = self.run_menu(['7', '1', '1', 'y', '1', '2', 'y', '0', '0'])
-        self.assertIn('节点流量仅用 IPv4', output)
-        self.assertIn('当前状态：已关闭', output)
-        self.assertIn('当前状态：已开启', output)
-        self.assertIn('代理出口的流量不受此设置控制', ''.join(output.split()))
-        self.assertIn('不影响客户端通过 IPv6 连接节点', output)
-        self.assertIn('不影响端口转发', output)
-        self.assertIn('连接可能短暂中断', prompts)
+        normalized = ' '.join(output.split())
+        self.assertIn('IPv4-only outbound for nodes', output)
+        self.assertIn('Current status: Disabled', output)
+        self.assertIn('Current status: Enabled', output)
+        self.assertIn('traffic routed through proxy egresses is unaffected', normalized)
+        self.assertIn('Does not affect IPv6 client connections to nodes', normalized)
+        self.assertIn('port forwarding', normalized)
+        self.assertIn('connections may briefly drop', prompts)
         self.assertIs(False, self.store.read()['direct_ipv4_only'])
 
     def test_cli_cancel_and_noop_do_not_write(self):
@@ -185,8 +186,8 @@ class IPv4OnlyTests(unittest.TestCase):
         self.service.fail_once = True
         before = self.store.path.read_bytes()
         output, _ = self.run_menu(['7', '1', '1', 'y', '0', '0'])
-        self.assertIn('操作未完成', output)
-        self.assertNotIn('节点流量仅用 IPv4已开启', output)
+        self.assertIn('Operation failed', output)
+        self.assertNotIn('IPv4-only outbound for nodes enabled', output)
         self.assertEqual(before, self.store.path.read_bytes())
 
     @unittest.skipUnless(os.environ.get('SING_BOX_TEST_BINARY'),

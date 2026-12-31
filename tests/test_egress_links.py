@@ -44,7 +44,7 @@ class EgressLinkTests(unittest.TestCase):
                 self.assertEqual(expected, protocol)
                 self.assertEqual(password, settings['password'])
                 self.assertFalse(settings['udp'])
-                key = self.manager.save_egress('出口', protocol, settings)
+                key = self.manager.save_egress('Egress', protocol, settings)
                 profile = self.manager.store.read()['egress'][key]
                 outbound = driver(protocol).build_outbound(profile)
                 self.assertEqual({'http': 'http', 'socks5': 'socks', 'ss': 'shadowsocks'}[protocol], outbound['type'])
@@ -73,25 +73,25 @@ class EgressLinkTests(unittest.TestCase):
                 self.assertEqual(before, self.manager.store.read())
 
     def test_cli_link_uses_visible_input_without_truncation(self):
-        link = 'socks5://alice:' + 'p' * 200 + '@host:1080#出口'
-        with patch('getpass.getpass', side_effect=AssertionError('链接不应隐藏输入')), \
+        link = 'socks5://alice:' + 'p' * 200 + '@host:1080#Egress'
+        with patch('getpass.getpass', side_effect=AssertionError('link input must not be hidden')), \
                 patch('builtins.input', side_effect=[link, '', '']) as reader:
             edit_egress(self.manager)
         prompt = reader.call_args_list[0].args[0]
-        self.assertIn('输入可见', prompt)
-        self.assertNotIn('输入隐藏', prompt)
+        self.assertIn('input is visible', prompt)
+        self.assertNotIn('input is hidden', prompt)
         profile = next(iter(self.manager.store.read()['egress'].values()))
         self.assertEqual('alice', profile['settings']['username'])
         self.assertEqual('p' * 200, profile['settings']['password'])
-        self.assertEqual('出口', profile['name'])
+        self.assertEqual('Egress', profile['name'])
 
     def test_cli_add_edit_and_cancel(self):
-        self.assertEqual('添加出口', MENUS[2][1][1])
-        with patch('builtins.input', side_effect=['http://host:8080#入口', '']), \
+        self.assertEqual('Add egress', MENUS[2][1][1])
+        with patch('builtins.input', side_effect=['http://host:8080#Entry', '']), \
                 contextlib.redirect_stdout(io.StringIO()):
             egress_action(2, self.manager)
         key, profile = next(iter(self.manager.store.read()['egress'].items()))
-        self.assertEqual('入口', profile['name'])
+        self.assertEqual('Entry', profile['name'])
         with patch('builtins.input', side_effect=[
                 '1', 'ss://' + b64('aes-128-gcm:secret') + '@host:8388', '', 'y']), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -99,7 +99,7 @@ class EgressLinkTests(unittest.TestCase):
         profile = self.manager.store.read()['egress'][key]
         self.assertEqual('ss', profile['protocol'])
         self.assertTrue(profile['settings']['udp'])
-        self.assertEqual('入口', profile['name'])
+        self.assertEqual('Entry', profile['name'])
         before = self.manager.store.read()
         with patch('builtins.input', return_value='0'), self.assertRaises(Cancelled):
             egress_action(2, self.manager)
@@ -113,7 +113,7 @@ class EgressLinkTests(unittest.TestCase):
             'port': 443, 'server_name': 'example.com'}))
         for link in ('http://host:8080', 'socks5://host:1080', 'ss://aes-128-gcm:secret@host:8388'):
             protocol, settings, _ = parse_link(link)
-            key = self.manager.save_egress('出口', protocol, settings)
+            key = self.manager.save_egress('Egress', protocol, settings)
             self.manager.bind(uid, iid, key)
             config = build(self.manager.store.read())
             self.assertEqual('reject', config['route']['rules'][0]['action'])
@@ -128,7 +128,7 @@ class EgressLinkTests(unittest.TestCase):
             with patch('sbctl.egress.drivers.common.socket.create_connection'):
                 result = driver(protocol).test_connection({'settings': settings})
             self.assertFalse(result['authenticated'])
-            self.assertIn('未验证', result['note'])
+            self.assertIn('not verified', result['note'])
         for authenticated in (False, True):
             settings = {'server': 'host', 'port': 1080, 'udp': False,
                         'username': 'user' if authenticated else '', 'password': 'secret' if authenticated else ''}

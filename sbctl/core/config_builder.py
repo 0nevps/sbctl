@@ -23,16 +23,16 @@ def build(state, acme_directory='/var/lib/sbctl/acme'):
     for key, inbound in state['inbounds'].items():
         settings = inbound.get('settings')
         if not settings:
-            raise ValidationError(f'节点 {inbound["name"]} 还没有设置地址和端口。请到“节点管理 > 设置地址和端口”完成设置')
+            raise ValidationError(f'Node {inbound["name"]} is missing address and port settings. Complete setup in "Nodes > Edit node"')
         protocol = inbound['protocol']
         port = settings.get('port')
         if type(port) is not int or not 1 <= port <= 65535:
-            raise ValidationError('节点端口不正确。请到“节点管理 > 设置地址和端口”填写 1–65535 之间的整数')
+            raise ValidationError('Node port must be an integer between 1 and 65535')
         transport = 'udp' if protocol == 'hysteria2' else 'tcp'
         if domains and transport == 'tcp' and port == 80:
-            raise ValidationError('存在需要 ACME 证书的节点时，TCP 80 端口必须保留给证书验证。请到“节点管理 > 修改节点”更换其他端口')
+            raise ValidationError('TCP port 80 is reserved for ACME verification when ACME nodes exist. Choose another port in "Nodes > Edit node"')
         if (transport, port) in ports:
-            raise ValidationError('有多个节点使用了相同的 TCP 或 UDP 端口。请到“节点管理 > 设置地址和端口”为它们设置不同端口')
+            raise ValidationError('Multiple nodes share the same TCP or UDP port. Assign distinct ports in "Nodes > Edit node"')
         ports.add((transport, port))
         node = {'type': protocol if protocol in ('hysteria2', 'anytls', 'snell') else 'vless',
                 'tag': key, 'listen': settings.get('listen', '::'), 'listen_port': port}
@@ -58,7 +58,7 @@ def build(state, acme_directory='/var/lib/sbctl/acme'):
             target = binding['active'] if binding else None
             if target is not None:
                 if target not in state['egress']:
-                    raise ValidationError('用户设置的出口已不存在。请到“出口管理 > 切换用户出口”选择有效出口或直连')
+                    raise ValidationError('The assigned egress no longer exists. Select a valid egress or Direct in "Egress > Switch user egress"')
                 if not state['egress'][target]['settings']['udp']:
                     config['route']['rules'].append({**route_match,
                                                     'network': 'udp', 'action': 'reject'})
@@ -89,5 +89,5 @@ def build(state, acme_directory='/var/lib/sbctl/acme'):
         config['inbounds'].append(node)
         config['route']['rules'].append({'inbound': [node['tag']], 'action': 'route', 'outbound': 'direct'})
     if not config['inbounds'] and not state['inbounds'] and not state.get('deployed'):
-        raise ValidationError('还没有可用的节点或端口转发。请先添加节点或端口转发规则')
+        raise ValidationError('No nodes or port forwards are configured yet. Add a node or port forward first')
     return config

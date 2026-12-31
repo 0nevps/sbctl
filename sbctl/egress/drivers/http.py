@@ -6,7 +6,7 @@ from sbctl.security import ValidationError
 def validate(values):
     settings = {**endpoint(values), **authentication(values)}
     if settings['udp']:
-        raise ValidationError('HTTP 出口不支持 UDP')
+        raise ValidationError('HTTP egress does not support UDP')
     return settings
 
 

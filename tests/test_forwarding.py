@@ -54,9 +54,9 @@ class ForwardingTests(unittest.TestCase):
         self.manager.add_forward({**self.values, 'network': 'tcp'})
         self.manager.add_forward({**self.values, 'network': 'udp'})
         before = self.store.path.read_bytes()
-        with self.assertRaisesRegex(ValidationError, '冲突'):
+        with self.assertRaisesRegex(ValidationError, 'conflicts'):
             self.manager.add_forward(self.values)
-        with self.assertRaisesRegex(ValidationError, '冲突'):
+        with self.assertRaisesRegex(ValidationError, 'conflicts'):
             self.store.update(lambda state: state['inbounds'].update({
                 'node': {'id': 'node', 'protocol': 'reality', 'settings': {'port': 15353}}}))
         self.assertEqual(before, self.store.path.read_bytes())
@@ -64,7 +64,7 @@ class ForwardingTests(unittest.TestCase):
     def test_acme_port_reserved(self):
         self.store.update(lambda state: state['inbounds'].update({
             'node': {'id': 'node', 'protocol': 'hysteria2', 'settings': {'port': 443}}}))
-        with self.assertRaisesRegex(ValidationError, '冲突'):
+        with self.assertRaisesRegex(ValidationError, 'conflicts'):
             self.manager.add_forward({**self.values, 'listen_port': 80})
 
     def test_old_state_remains_readable(self):
@@ -121,16 +121,16 @@ class ForwardingTests(unittest.TestCase):
             forward_action(1, self.manager)
         rows = [line for line in output.getvalue().splitlines() if line.lstrip().startswith(('1)', '2)', '3)'))]
         self.assertEqual([
-            '   1) DNS-both · TCP + UDP · [127.0.0.1]:15353 → [1.1.1.1]:53 · 直连',
-            '   2) DNS-tcp · TCP · [127.0.0.1]:15354 → [1.1.1.1]:53 · 直连',
-            '   3) DNS-udp · UDP · [127.0.0.1]:15355 → [1.1.1.1]:53 · 直连',
+            '   1) DNS-both · TCP + UDP · [127.0.0.1]:15353 → [1.1.1.1]:53 · Direct',
+            '   2) DNS-tcp · TCP · [127.0.0.1]:15354 → [1.1.1.1]:53 · Direct',
+            '   3) DNS-udp · UDP · [127.0.0.1]:15355 → [1.1.1.1]:53 · Direct',
         ], rows)
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_cli_list_empty_forwards(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             forward_action(1, self.manager)
-        self.assertEqual('! 暂无端口转发\n', output.getvalue())
+        self.assertEqual('! No port forwards configured\n', output.getvalue())
 
     def test_cli_add_list_cancel_delete(self):
         answers = ['4', '2', 'DNS', '', '', '15353', '1.1.1.1', '53', '1',
@@ -160,7 +160,7 @@ class ForwardingTests(unittest.TestCase):
                 contextlib.redirect_stdout(output):
             def bind(address):
                 if address[1] in (56565, 56566):
-                    self.assertFalse(any('目标 IP' in args[0] for args, _ in prompt.call_args_list))
+                    self.assertFalse(any('Target IP' in args[0] for args, _ in prompt.call_args_list))
                     self.assertEqual(before, (self.store.path.read_bytes(),
                                               self.deployment.config_path.read_bytes()))
                     restart.assert_not_called()
@@ -172,9 +172,9 @@ class ForwardingTests(unittest.TestCase):
                           'target': 'nas.example.com', 'target_port': 56565, 'network': 'both'},
                          {key: value for key, value in entry.items() if key != 'id'})
         restart.assert_called_once()
-        self.assertEqual(3, sum('监听端口' in args[0] for args, _ in prompt.call_args_list))
+        self.assertEqual(3, sum('Listen port' in args[0] for args, _ in prompt.call_args_list))
         self.assertIn('TCP [0.0.0.0]:56565', output.getvalue())
-        self.assertIn('已被占用', output.getvalue())
+        self.assertIn('already in use', output.getvalue())
 
     def test_cli_occupied_port_can_cancel_without_changes(self):
         import errno
@@ -190,7 +190,7 @@ class ForwardingTests(unittest.TestCase):
             with self.assertRaises(Cancelled):
                 forward_action(2, self.manager)
         restart.assert_not_called()
-        self.assertFalse(any('目标 IP' in args[0] for args, _ in prompt.call_args_list))
+        self.assertFalse(any('Target IP' in args[0] for args, _ in prompt.call_args_list))
         self.assertEqual(before, (self.store.path.read_bytes(), self.deployment.config_path.read_bytes()))
 
     def test_cli_saved_port_conflict_retries_before_binding(self):
@@ -203,7 +203,7 @@ class ForwardingTests(unittest.TestCase):
         self.assertEqual(2, factory.return_value.__enter__.return_value.bind.call_count)
         for args, _ in factory.return_value.__enter__.return_value.bind.call_args_list:
             self.assertEqual((('127.0.0.1', 15354),), args)
-        self.assertIn('冲突', output.getvalue())
+        self.assertIn('conflicts', output.getvalue())
         self.assertEqual(2, len(self.store.read()['forwards']))
 
     def test_cli_checks_selected_protocol_immediately(self):
@@ -218,7 +218,7 @@ class ForwardingTests(unittest.TestCase):
                 with self.assertRaises(Cancelled):
                     forward_action(2, self.manager)
                 self.assertIn(f'{protocol} [127.0.0.1]:56565', output.getvalue())
-                self.assertFalse(any('目标 IP' in args[0] for args, _ in prompt.call_args_list))
+                self.assertFalse(any('Target IP' in args[0] for args, _ in prompt.call_args_list))
                 self.assertEqual(1, factory.call_count)
         self.assertFalse(self.store.path.exists())
 
@@ -235,7 +235,7 @@ class ForwardingTests(unittest.TestCase):
         self.assertEqual(56566, entry['listen_port'])
         self.assertEqual('nas.example.com', entry['target'])
         self.assertEqual(56565, entry['target_port'])
-        self.assertEqual(1, sum('目标 IP' in args[0] for args, _ in prompt.call_args_list))
+        self.assertEqual(1, sum('Target IP' in args[0] for args, _ in prompt.call_args_list))
 
     def test_update_forward_preserves_id_and_other_records(self):
         key = self.manager.add_forward(self.values)
@@ -267,7 +267,7 @@ class ForwardingTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
                 self.manager.update_forward(key, {**self.values, **changes})
             self.assertEqual(before, self.store.path.read_bytes())
-        with self.assertRaisesRegex(ValidationError, '找不到指定的端口转发'):
+        with self.assertRaisesRegex(ValidationError, 'Selected port forward was not found'):
             self.manager.update_forward('missing', self.values)
         self.assertEqual(before, self.store.path.read_bytes())
         self.manager.update_forward(key, self.values)
@@ -300,8 +300,8 @@ class ForwardingTests(unittest.TestCase):
         with patch('builtins.input', side_effect=answers), patch('sbctl.cli.check_available'), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(self.manager, Mock(), Mock()))
-        self.assertIn('编辑转发', output.getvalue())
-        self.assertIn('转发已保存', output.getvalue())
+        self.assertIn('Edit forward', output.getvalue())
+        self.assertIn('Forward saved', output.getvalue())
         self.assertEqual({'id': key, 'name': 'New DNS', 'listen': '::1', 'network': 'udp',
                           'listen_port': 15354, 'target': 'dns.example.com', 'target_port': 5353},
                          self.store.read()['forwards'][key])
@@ -377,12 +377,12 @@ class ForwardingTests(unittest.TestCase):
                 self.assertEqual(before, (self.store.path.read_bytes(), self.deployment.config_path.read_bytes()))
                 restart.assert_not_called()
                 if check.call_count == 2:
-                    raise PortInUse('监听端口已被占用：TCP [127.0.0.1]:15355')
+                    raise PortInUse('Listen port is already in use: TCP [127.0.0.1]:15355')
             check.side_effect = probe
             forward_action(3, self.manager)
-        self.assertIn('冲突', output.getvalue())
-        self.assertIn('已被占用', output.getvalue())
-        self.assertEqual(1, sum('目标 IP' in args[0] for args, _ in prompt.call_args_list))
+        self.assertIn('conflicts', output.getvalue())
+        self.assertIn('already in use', output.getvalue())
+        self.assertEqual(1, sum('Target IP' in args[0] for args, _ in prompt.call_args_list))
         self.assertEqual({**self.values, 'id': key, 'name': 'Updated', 'network': 'tcp',
                           'listen_port': 15356, 'target': '8.8.8.8', 'target_port': 5353},
                          self.store.read()['forwards'][key])

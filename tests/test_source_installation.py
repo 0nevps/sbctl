@@ -116,11 +116,11 @@ class SourceInstallationTests(unittest.TestCase):
         result = subprocess.run(['bash', '-c', prefix, 'install.sh', 'owner/project', 'v0.1.0'],
                                 capture_output=True, text=True, timeout=10)
         self.assertNotEqual(0, result.returncode)
-        self.assertIn('用法', result.stderr)
+        self.assertIn('Usage:', result.stderr)
 
     def test_repeat_update_creates_fresh_source_directory(self):
         self.assertNotIn('/opt/sbctl/releases', SOURCE)
-        self.assertNotIn('无需重复安装', SOURCE)
+        self.assertNotIn('already installed', SOURCE)
         self.assertIn('mktemp -d "/opt/sbctl/builds/', SOURCE)
         self.assertIn('cp -R "$tmp/package/." "$install_dir/"', SOURCE)
         self.assertIn('ln -sfn "$install_dir" /opt/sbctl/current.new', SOURCE)

@@ -11,16 +11,16 @@ from sbctl.cli import run
 
 
 def main():
-    parser = argparse.ArgumentParser(description='SBCTL：管理 sing-box 节点、用户、出口和系统服务，需要 Linux 和 root 权限')
-    parser.add_argument('--sing-box', default='sing-box', help='sing-box 程序的文件路径，默认从系统命令中查找')
+    parser = argparse.ArgumentParser(description='SBCTL: manage sing-box nodes, users, egresses, and systemd service (requires Linux and root)')
+    parser.add_argument('--sing-box', default='sing-box', help='Path to the sing-box binary (defaults to PATH lookup)')
     args = parser.parse_args()
     try:
         if platform.system() != 'Linux' or os.geteuid() != 0:
-            raise ValueError('管理系统服务需要 Linux 和 root 权限。请在已安装本工具的 Linux VPS 上运行 sudo sbctl')
+            raise ValueError('Linux and root privileges are required to manage the system service. Run sudo sbctl on a supported Linux VPS')
         store = StateStore(Path('/var/lib/sbctl'))
         engine = SingBox(args.sing_box)
         deployment = Deployment(store, '/etc/sbctl/config.json', engine, Systemd())
         store.deployment = deployment
         return run(Manager(store), engine, deployment)
     except (OSError, ValueError) as error:
-        parser.exit(1, f'启动失败: {error}\n')
+        parser.exit(1, f'Startup failed: {error}\n')
