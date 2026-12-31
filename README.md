@@ -40,6 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
 
   BBR           ● 已开启
   sing-box 服务 ● 运行中
+  sing-box 版本 1.14.4
 
 ─────────────────────────────────────────────────────────────────
 

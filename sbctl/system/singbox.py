@@ -8,6 +8,15 @@ class SingBox:
     def __init__(self, binary='sing-box'):
         self.binary = str(binary)
 
+    def installed_version(self):
+        """Read the installed binary's version string without enforcing engine requirements."""
+        result = subprocess.run([self.binary, 'version'], capture_output=True, text=True, timeout=10, check=True)
+        match = re.search(r'sing-box version (\S+)', result.stdout)
+        if match:
+            return match.group(1)
+        lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        return lines[0] if lines else ''
+
     def version(self):
         result = subprocess.run([self.binary, 'version'], capture_output=True, text=True, timeout=10, check=True)
         if not re.search(r'sing-box version 1\.14\.\d+', result.stdout):

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, mock_open, patch
 
 from sbctl.cli import BANNER, BANNER_TAGLINE, BANNER_WIDTH, Cancelled, MENUS, ask, choose, main_status, run
+from sbctl.system.singbox import SingBox
 
 
 class TerminalOutput(io.StringIO):
@@ -42,6 +43,7 @@ class CliPresentationTests(unittest.TestCase):
         self.assertLess(output.index(BANNER_TAGLINE), output.index('主机名'))
         self.assertLess(output.index('主机名'), output.index('── 业务配置 ──'))
         self.assertLess(output.index('sing-box 服务'), output.index('── 业务配置 ──'))
+        self.assertLess(output.index('sing-box 版本'), output.index('── 业务配置 ──'))
         self.assertEqual(['业务配置', '运行与维护', '系统设置'],
                          re.findall(r'^  ── (.+) ──$', output, re.MULTILINE))
 
@@ -152,19 +154,23 @@ class CliPresentationTests(unittest.TestCase):
         self.assertIn(''.join(label.split()), ''.join(output.getvalue().split()))
 
     def test_only_main_menu_queries_live_status_without_reading_state(self):
-        manager, deployment = Mock(), Mock()
+        manager, engine, deployment = Mock(), Mock(), Mock()
+        engine.installed_version.return_value = '1.14.4'
         with patch('builtins.input', side_effect=['5', '0', '0']), \
                 patch('sbctl.cli.bbr.enabled', return_value=False) as enabled, \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(0, run(manager, Mock(), deployment))
+            self.assertEqual(0, run(manager, engine, deployment))
         manager.store.read.assert_not_called()
         self.assertEqual(2, deployment.service.active.call_count)
         self.assertEqual(2, enabled.call_count)
+        self.assertEqual(2, engine.installed_version.call_count)
+        engine.version.assert_not_called()
         deployment.service.restart.assert_not_called()
 
     def test_host_information_is_read_only_and_has_semantic_colors(self):
         deployment = Mock()
         deployment.service.active.return_value = False
+        deployment.engine.installed_version.return_value = '1.14.4'
         output = TerminalOutput()
         with patch.dict(os.environ, {'TERM': 'xterm'}, clear=True), \
                 patch('sbctl.cli.platform.node', return_value='vps-example'), \
@@ -180,7 +186,23 @@ class CliPresentationTests(unittest.TestCase):
         self.assertIn('Debian GNU/Linux 12', text)
         self.assertIn('\x1b[31m○ 未运行\x1b[0m', text)
         self.assertIn('\x1b[32m● 已开启\x1b[0m', text)
+        self.assertIn('\x1b[90m  sing-box 版本 \x1b[0m1.14.4', text)
         deployment.service.restart.assert_not_called()
+
+    def test_singbox_installed_version_parsing_and_failure_fallback(self):
+        sample = 'sing-box version 1.14.4\n\nEnvironment: go1.24.2 linux/amd64\nTags: with_acme\n'
+        with patch('sbctl.system.singbox.subprocess.run') as runner:
+            runner.return_value.stdout = sample
+            self.assertEqual('1.14.4', SingBox('/opt/sbctl/current/sing-box').installed_version())
+        deployment = Mock()
+        deployment.service.active.return_value = True
+        deployment.engine.installed_version.side_effect = OSError('missing binary')
+        output = TerminalOutput()
+        with patch.dict(os.environ, {'TERM': 'xterm'}, clear=True), \
+                patch('sbctl.cli.bbr.enabled', return_value=True), \
+                contextlib.redirect_stdout(output):
+            main_status(deployment)
+        self.assertIn('\x1b[33m未知（读取失败）\x1b[0m', output.getvalue())
 
     def test_host_information_failure_does_not_block_menu(self):
         with patch('sbctl.cli.platform.node', side_effect=OSError('unavailable')), \

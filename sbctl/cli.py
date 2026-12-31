@@ -188,7 +188,7 @@ def distribution_name():
                 raise
 
 
-def main_status(deployment):
+def main_status(deployment, engine=None):
     """Refresh live status without loading or mutating business state."""
     for label, read in (('主机名', platform.node), ('系统', platform.release),
                         ('发行版', distribution_name)):
@@ -210,8 +210,19 @@ def main_status(deployment):
         bbr_tone = 'success' if active else 'warning'
     except (OSError, ValueError):
         congestion, bbr_tone = '○ 未知（读取失败）', 'warning'
+    target_engine = engine if engine is not None else getattr(deployment, 'engine', None)
+    engine_tone = None
+    if target_engine is None:
+        engine_version = '未知'
+    else:
+        try:
+            raw_version = target_engine.installed_version()
+            engine_version = raw_version.strip() if isinstance(raw_version, str) and raw_version.strip() else '未知'
+        except (OSError, ValueError, subprocess.SubprocessError):
+            engine_version, engine_tone = '未知（读取失败）', 'warning'
     menu_field('BBR', congestion, tone=bbr_tone)
     menu_field('sing-box 服务', service, tone=service_tone)
+    menu_field('sing-box 版本', engine_version, tone=engine_tone)
     print()
     menu_rule()
     print()
@@ -776,7 +787,7 @@ def run(manager, engine, deployment):
         try:
             if section is None:
                 section = choose('主菜单', ((number, menu[0]) for number, menu in enumerate(MENUS, 1)),
-                                 back='退出', status=lambda: main_status(deployment))
+                                 back='退出', status=lambda: main_status(deployment, engine))
                 continue
             title, labels = MENUS[section - 1]
             try:
