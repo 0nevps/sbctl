@@ -35,7 +35,12 @@ class ForwardNetworkTests(unittest.TestCase):
                     factory.assert_called_once_with(family, kind)
                     sock = factory.return_value.__enter__.return_value
                     sock.bind.assert_called_once_with((address, 9000))
-                    self.assertEqual(sock.setsockopt.called, family == socket.AF_INET6)
+                    expected_opts = []
+                    if kind == socket.SOCK_STREAM:
+                        expected_opts.append(call(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1))
+                    if family == socket.AF_INET6:
+                        expected_opts.append(call(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0))
+                    self.assertEqual(expected_opts, sock.setsockopt.call_args_list)
 
     @patch('sbctl.system.network.socket.socket')
     def test_udp_bind_failure(self, factory):

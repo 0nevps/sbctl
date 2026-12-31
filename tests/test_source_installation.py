@@ -272,6 +272,7 @@ class SourceInstallationTests(unittest.TestCase):
         self.assertIn('ln -sfn /usr/local/bin/sbctl /usr/local/bin/sbmanager', SOURCE)
         self.assertIn('systemctl enable sbmanager-sing-box.service || true', SOURCE)
         self.assertIn('nft delete table inet sbmanager_hy2 2>/dev/null || true', SOURCE)
+        self.assertIn("<<'CHECK_HEALTH'", SOURCE)
         self.assertIn('0nevps/sbctl', SOURCE)
 
     def test_workflow_pins_runner_compatible_with_python39(self):

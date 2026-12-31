@@ -46,6 +46,8 @@ def check_available(config):
         family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
         try:
             with socket.socket(family, kind) as sock:
+                if kind == socket.SOCK_STREAM:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 if family == socket.AF_INET6:
                     sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
                 sock.bind((address, port))
@@ -53,6 +55,8 @@ def check_available(config):
             if family == socket.AF_INET6 and ip.is_unspecified and error.errno in (errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
                 try:
                     with socket.socket(socket.AF_INET, kind) as sock:
+                        if kind == socket.SOCK_STREAM:
+                            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                         sock.bind(('0.0.0.0', port))
                     continue
                 except OSError as fallback_error:

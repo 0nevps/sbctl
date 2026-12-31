@@ -317,7 +317,14 @@ MIGRATE_LEGACY
     if [[ -f /etc/sbctl/config.json ]]; then
         /opt/sbctl/current/sing-box check -c /etc/sbctl/config.json
     fi
-    systemctl disable --now sbmanager-sing-box.service || true
+    systemctl stop sbmanager-sing-box.service || true
+    systemctl disable sbmanager-sing-box.service || true
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        if ! systemctl is-active --quiet sbmanager-sing-box.service; then
+            break
+        fi
+        sleep 0.5
+    done
     nft delete table inet sbmanager_hy2 2>/dev/null || true
     rm -f /run/sbmanager-hy2.active
 elif [[ ! -f /var/lib/sbctl/state.json && ! -f /etc/sbctl/config.json ]]; then
@@ -344,7 +351,17 @@ fi
 systemctl daemon-reload
 systemctl enable sbctl-sing-box.service
 if [[ $should_start -eq 1 ]]; then
-    if ! systemctl restart sbctl-sing-box.service || ! systemctl is-active --quiet sbctl-sing-box.service; then
+    if ! systemctl restart sbctl-sing-box.service; then
+        exit 1
+    fi
+    if [[ -f /etc/sbctl/config.json ]]; then
+        python3 -I - /opt/sbctl/current /etc/sbctl/config.json <<'CHECK_HEALTH'
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from sbctl.system.systemd import Systemd
+Systemd().health(json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8')))
+CHECK_HEALTH
+    elif ! systemctl is-active --quiet sbctl-sing-box.service; then
         exit 1
     fi
 fi
