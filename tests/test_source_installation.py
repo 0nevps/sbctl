@@ -25,7 +25,7 @@ class SourceInstallationTests(unittest.TestCase):
             with tarfile.open(fixtures / 'source.tar.gz', 'w:gz') as bundle:
                 for name, kind in archive or [('repo-commit/main.py', 'file'),
                                               ('repo-commit/install.sh', 'file'),
-                                              ('repo-commit/sbmanager/app.py', 'file')]:
+                                              ('repo-commit/sbctl/app.py', 'file')]:
                     member = tarfile.TarInfo(name)
                     if kind == 'symlink':
                         member.type = tarfile.SYMTYPE
@@ -119,26 +119,26 @@ class SourceInstallationTests(unittest.TestCase):
         self.assertIn('用法', result.stderr)
 
     def test_repeat_update_creates_fresh_source_directory(self):
-        self.assertNotIn('/opt/sbmanager/releases', SOURCE)
+        self.assertNotIn('/opt/sbctl/releases', SOURCE)
         self.assertNotIn('无需重复安装', SOURCE)
-        self.assertIn('mktemp -d "/opt/sbmanager/builds/', SOURCE)
+        self.assertIn('mktemp -d "/opt/sbctl/builds/', SOURCE)
         self.assertIn('cp -R "$tmp/package/." "$install_dir/"', SOURCE)
-        self.assertIn('ln -sfn "$install_dir" /opt/sbmanager/current.new', SOURCE)
-        self.assertEqual(1, SOURCE.count('ln -sfn "$old" /opt/sbmanager/current.rollback'))
+        self.assertIn('ln -sfn "$install_dir" /opt/sbctl/current.new', SOURCE)
+        self.assertEqual(1, SOURCE.count('ln -sfn "$old" /opt/sbctl/current.rollback'))
 
     def test_source_switch_preserves_previous_build_and_business_data(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            program = root / 'opt' / 'sbmanager'
+            program = root / 'opt' / 'sbctl'
             (program / 'builds').mkdir(parents=True)
             work = root / 'download'
             (work / 'package').mkdir(parents=True)
             (work / 'sing-box').write_text('#!/bin/sh\nexit 0\n')
             state = root / 'state.json'
             state.write_text('{"users": {"alice": {}}}')
-            command = SOURCE.split('install_dir=$(mktemp -d ', 1)[1].split("\ncat > /usr/local/bin/sbmanager", 1)[0]
+            command = SOURCE.split('install_dir=$(mktemp -d ', 1)[1].split("\ncat > /usr/local/bin/sbctl", 1)[0]
             command = 'install_dir=$(mktemp -d ' + command
-            command = command.replace('/opt/sbmanager', str(program))
+            command = command.replace('/opt/sbctl', str(program))
             # Emulate GNU mv's atomic replacement on macOS as well as Linux.
             move = '''
                 mv() {
@@ -166,7 +166,7 @@ class SourceInstallationTests(unittest.TestCase):
         snippet = SOURCE.split('engine_version=1.14.4\n', 1)[1].split('\nengine_name=', 1)[0]
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / 'sing-box'
-            script = 'engine_version=1.14.4\n' + snippet.replace('/opt/sbmanager/current/sing-box', str(binary)) + '\necho "$engine_version"\n'
+            script = 'engine_version=1.14.4\n' + snippet.replace('/opt/sbctl/current/sing-box', str(binary)) + '\necho "$engine_version"\n'
             for output, expected in (
                     ('sing-box version 1.14.8\nTags: with_acme\n', '1.14.8'),
                     ('sing-box version 1.14.2\nTags: with_acme\n', '1.14.4'),

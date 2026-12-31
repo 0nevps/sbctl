@@ -5,13 +5,13 @@ import shutil
 import stat
 import subprocess
 
-from sbmanager.core.transaction_manager import atomic_write
-from sbmanager.security import ValidationError
-from sbmanager.system.maintenance import INSTALL_LOCK, exclusive_lock
+from sbctl.core.transaction_manager import atomic_write
+from sbctl.security import ValidationError
+from sbctl.system.maintenance import INSTALL_LOCK, exclusive_lock
 
 
 SYSCTL_ROOT = Path('/proc/sys')
-CONFIG_PATH = Path('/etc/sysctl.d/99-sbmanager-bbr.conf')
+CONFIG_PATH = Path('/etc/sysctl.d/99-sbctl-bbr.conf')
 CONGESTION = 'net.ipv4.tcp_congestion_control'
 QDISC = 'net.core.default_qdisc'
 AVAILABLE = 'net.ipv4.tcp_available_congestion_control'

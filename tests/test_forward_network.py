@@ -4,9 +4,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
-from sbmanager.security import PortInUse, ValidationError
-from sbmanager.system.network import check_available
-from sbmanager.system.systemd import Systemd
+from sbctl.security import PortInUse, ValidationError
+from sbctl.system.network import check_available
+from sbctl.system.systemd import Systemd
 
 
 def direct(address='::', network=None):
@@ -17,7 +17,7 @@ def direct(address='::', network=None):
 
 
 class ForwardNetworkTests(unittest.TestCase):
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_default_network_checks_both_without_tls(self, factory):
         check_available(direct())
         self.assertEqual(factory.call_args_list, [
@@ -30,14 +30,14 @@ class ForwardNetworkTests(unittest.TestCase):
         for address, family in [('127.0.0.1', socket.AF_INET), ('::1', socket.AF_INET6)]:
             for protocol, kind in [('tcp', socket.SOCK_STREAM), ('udp', socket.SOCK_DGRAM)]:
                 with self.subTest(address=address, protocol=protocol), patch(
-                        'sbmanager.system.network.socket.socket') as factory:
+                        'sbctl.system.network.socket.socket') as factory:
                     check_available(direct(address, protocol))
                     factory.assert_called_once_with(family, kind)
                     sock = factory.return_value.__enter__.return_value
                     sock.bind.assert_called_once_with((address, 9000))
                     self.assertEqual(sock.setsockopt.called, family == socket.AF_INET6)
 
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_udp_bind_failure(self, factory):
         factory.return_value.__enter__.return_value.bind.side_effect = [None, OSError()]
         with self.assertRaises(ValidationError):
@@ -47,21 +47,21 @@ class ForwardNetworkTests(unittest.TestCase):
         for address in ('127.0.0.1', '::1'):
             for protocol in ('tcp', 'udp'):
                 with self.subTest(address=address, protocol=protocol), patch(
-                        'sbmanager.system.network.socket.socket') as factory:
+                        'sbctl.system.network.socket.socket') as factory:
                     factory.return_value.__enter__.return_value.bind.side_effect = OSError(
                         errno.EADDRINUSE, 'Address already in use')
                     with self.assertRaises(PortInUse) as raised:
                         check_available(direct(address, protocol))
                     self.assertIn(f'{protocol.upper()} [{address}]:9000', str(raised.exception))
 
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_both_detects_udp_conflict_after_free_tcp(self, factory):
         factory.return_value.__enter__.return_value.bind.side_effect = [
             None, OSError(errno.EADDRINUSE, 'Address already in use')]
         with self.assertRaisesRegex(PortInUse, 'UDP'):
             check_available(direct())
 
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_non_conflict_bind_failure_is_not_reported_as_occupied(self, factory):
         factory.return_value.__enter__.return_value.bind.side_effect = OSError(
             errno.EADDRNOTAVAIL, 'Cannot assign requested address')
@@ -81,7 +81,7 @@ class ForwardNetworkTests(unittest.TestCase):
                     check_available(config)
             check_available(config)
 
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_existing_nodes_and_acme(self, factory):
         check_available({'inbounds': [
             {'type': 'vless', 'listen_port': 443, 'tls': {}},
@@ -94,7 +94,7 @@ class ForwardNetworkTests(unittest.TestCase):
         self.assertEqual(factory.return_value.__enter__.return_value.bind.call_args_list,
                          [call(('::', 443)), call(('::', 8443)), call(('::', 80))])
 
-    @patch('sbmanager.system.network.socket.socket')
+    @patch('sbctl.system.network.socket.socket')
     def test_ipv6_disabled_falls_back_to_ipv4_for_unspecified_only(self, factory):
         ipv4_sock = unittest.mock.MagicMock()
         factory.side_effect = [OSError(errno.EAFNOSUPPORT, 'Address family not supported'), ipv4_sock]
@@ -117,8 +117,8 @@ class ForwardNetworkTests(unittest.TestCase):
 
     def health(self, config, output):
         with patch.object(Systemd, 'active', return_value=True), patch(
-                'sbmanager.system.systemd.subprocess.run', return_value=SimpleNamespace(stdout=output)), patch(
-                'sbmanager.system.systemd.time.sleep'):
+                'sbctl.system.systemd.subprocess.run', return_value=SimpleNamespace(stdout=output)), patch(
+                'sbctl.system.systemd.time.sleep'):
             Systemd().health(config)
 
     def test_health_both_protocols_ipv4_ipv6(self):

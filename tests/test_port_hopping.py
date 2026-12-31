@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sbmanager.core.forwarding import check_forward_conflict
-from sbmanager.core.port_hopping import hopping_rules
-from sbmanager.security import PortInUse, ValidationError
-from sbmanager.system.port_hopping import sync
+from sbctl.core.forwarding import check_forward_conflict
+from sbctl.core.port_hopping import hopping_rules
+from sbctl.security import PortInUse, ValidationError
+from sbctl.system.port_hopping import sync
 
 
 class PortHoppingTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class PortHoppingTests(unittest.TestCase):
             self.assertNotIn('flush ruleset', script)
             self.assertTrue(marker.exists())
             sync([], marker)
-            self.assertTrue(run.call_args.kwargs['input'].endswith('delete table inet sbmanager_hy2\n'))
+            self.assertTrue(run.call_args.kwargs['input'].endswith('delete table inet sbctl_hy2\n'))
             self.assertFalse(marker.exists())
             run.side_effect = subprocess.CalledProcessError(1, 'nft')
             with self.assertRaises(subprocess.CalledProcessError):

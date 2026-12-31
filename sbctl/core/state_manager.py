@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 from contextlib import contextmanager
 
-from sbmanager.security import ValidationError
-from sbmanager.core.transaction_manager import atomic_write, encode
-from sbmanager.core.validation import validate_state
+from sbctl.security import ValidationError
+from sbctl.core.transaction_manager import atomic_write, encode
+from sbctl.core.validation import validate_state
 
 
 def empty_state():

@@ -8,10 +8,10 @@ import subprocess
 import tarfile
 import urllib.request
 from pathlib import Path
-from sbmanager.core.transaction_manager import atomic_write
-from sbmanager.security import ValidationError
-from sbmanager.system.maintenance import INSTALL_LOCK, exclusive_lock
-from sbmanager.system.singbox import SingBox
+from sbctl.core.transaction_manager import atomic_write
+from sbctl.security import ValidationError
+from sbctl.system.maintenance import INSTALL_LOCK, exclusive_lock
+from sbctl.system.singbox import SingBox
 
 
 def download(url):

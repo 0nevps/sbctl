@@ -1,6 +1,6 @@
 """SOCKS5 profile validation. UDP support is a declaration, not a probe result."""
-from sbmanager.egress.drivers.common import endpoint, authentication
-from sbmanager.security import ValidationError
+from sbctl.egress.drivers.common import endpoint, authentication
+from sbctl.security import ValidationError
 
 
 def validate(values):

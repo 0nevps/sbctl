@@ -1,4 +1,4 @@
-# Sing-Box Manager
+# SBCTL
 
 面向 Linux VPS 的 `sing-box` 服务端交互式终端管理工具。基于 Bash 安装器与 Python 3 标准库构建，无需 pip 依赖、虚拟环境或手写 JSON 配置，即可通过终端菜单管理节点、多用户权限、分节点代理出口、端口转发、ACME 证书与系统服务。
 
@@ -14,18 +14,25 @@
 curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/install.sh | sudo bash -s -- 0nevps/SING-BOX-MANAGER
 ```
 
-> 安装脚本会安装系统依赖、创建 `systemd` 服务并写入 `/opt/sbmanager` 等目录。执行前请先审阅 [install.sh](install.sh) 与 [安装与升级](docs/INSTALLATION.md)。
+> 安装脚本会安装系统依赖、创建 `systemd` 服务并写入 `/opt/sbctl` 等目录。执行前请先审阅 [install.sh](install.sh) 与 [安装与升级](docs/INSTALLATION.md)。
 
-安装完成后，交互终端会自动打开主菜单；无交互终端时可随时运行 `sudo sbmanager`（root 终端可直接运行 `sbmanager`）。
+安装完成后，交互终端会自动打开主菜单；无交互终端时可随时运行 `sudo sbctl`（root 终端可直接运行 `sbctl`）。
 
 ---
 
 ## 终端界面预览
 
 ```text
-╭──────────────────────────────────────────────────────╮
-│              SING-BOX MANAGER · 主菜单               │
-╰──────────────────────────────────────────────────────╯
+  _           ______   ______      ______   _________   _____
+ \ \        .' ____ \ |_   _ \   .' ___  | |  _   _  | |_   _|
+  \ \       | (___ \_|  | |_) | / .'   \_| |_/ | | \_|   | |
+   > >       _.____`.   |  __'. | |            | |       | |   _
+  / /______ | \____) | _| |__) |\ `.___.'\    _| |_     _| |__/ |
+ /_/|______| \______.'|_______/  `._____.'   |_____|   |________|
+
+  Welcome to SBCTL · Sing-Box Control Panel.
+
+─────────────────────────────────────────────────────────────────
 
   主机名        vps-jp-01
   系统          6.1.0-amd64
@@ -34,7 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
   BBR           ● 已开启
   sing-box 服务 ● 运行中
 
-────────────────────────────────────────────────────────
+─────────────────────────────────────────────────────────────────
 
   ── 业务配置 ──
    1) 节点管理
@@ -53,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
    0) 退出
 ```
 
-界面采用圆角标题框、青色编号与语义状态圆点（`●` / `○`），支持窄终端自动折行；通过重定向、`TERM=dumb` 或 `NO_COLOR=1` 可输出纯文本。
+界面采用绿色 ASCII 启动视图、子菜单圆角标题框、青色编号与语义状态圆点（`●` / `○`），窄终端自动回退为紧凑标题框并支持折行；通过重定向、`TERM=dumb` 或 `NO_COLOR=1` 可输出纯文本。
 
 ---
 
@@ -106,9 +113,9 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
 
 ## 更新、升级与卸载
 
-* **更新管理程序**：在菜单选择 `8 更新与卸载 → 1 更新管理程序`，或重新运行安装命令。每次都会从 `main` 拉取最新提交安装到 `/opt/sbmanager/builds/` 新目录并原子切换 `/opt/sbmanager/current`，保留全部数据与配置，并在成功后自动清理多余旧构建与安装备份。
+* **更新管理程序**：在菜单选择 `8 更新与卸载 → 1 更新管理程序`，或重新运行安装命令。每次都会从 `main` 拉取最新提交安装到 `/opt/sbctl/builds/` 新目录并原子切换 `/opt/sbctl/current`，保留全部数据与配置，并在成功后自动清理多余旧构建与安装备份。
 * **升级 sing-box**：选择 `8 更新与卸载 → 2 升级 sing-box`，输入目标 `1.14.x` 稳定版本号，自动校验官方 SHA-256、测试配置并支持启动失败回滚。
-* **彻底卸载**：选择 `8 更新与卸载 → 3 卸载全部`，确认删除路径后停止服务、清理托管的 `nftables` 端口跳跃规则并移除全部程序、配置、数据与 `sbmanager` 命令。
+* **彻底卸载**：选择 `8 更新与卸载 → 3 卸载全部`，确认删除路径后停止服务、清理托管的 `nftables` 端口跳跃规则并移除全部程序、配置、数据与 `sbctl` 命令。
 
 ---
 
@@ -125,7 +132,7 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
 ```text
 install.sh       Bash 安装与更新脚本
 main.py          Python CLI 启动入口
-sbmanager/       核心模块（core/、egress/、modules/、system/、cli.py）
+sbctl/       核心模块（core/、egress/、modules/、system/、cli.py）
 tests/           基于 unittest 的自动化测试
 docs/            安装升级与详细使用指南
 ```
@@ -137,7 +144,7 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 bash -n install.sh
 ```
 
-> `python3 main.py` 与安装后的 `sbmanager` 一样要求 Linux + root，并直接操作真实 `/var/lib/sbmanager/`、`/etc/sbmanager/config.json` 与 `systemd` 服务。实际安装、服务启停、证书签发与客户端连通性请在可丢弃的 Debian / Ubuntu 测试环境中验证。
+> `python3 main.py` 与安装后的 `sbctl` 一样要求 Linux + root，并直接操作真实 `/var/lib/sbctl/`、`/etc/sbctl/config.json` 与 `systemd` 服务。实际安装、服务启停、证书签发与客户端连通性请在可丢弃的 Debian / Ubuntu 测试环境中验证。
 
 ---
 

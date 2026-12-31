@@ -8,10 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import network_action, run
-from sbmanager.core.transaction_manager import atomic_write
-from sbmanager.security import ValidationError
-from sbmanager.system import bbr
+from sbctl.cli import network_action, run
+from sbctl.core.transaction_manager import atomic_write
+from sbctl.security import ValidationError
+from sbctl.system import bbr
 
 
 class BbrTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class BbrTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.proc = self.root / 'proc'
-        self.config = self.root / 'sysctl.d' / '99-sbmanager-bbr.conf'
+        self.config = self.root / 'sysctl.d' / '99-sbctl-bbr.conf'
         for key, value in ((bbr.CONGESTION, 'cubic'), (bbr.QDISC, 'fq_codel'),
                            (bbr.AVAILABLE, 'reno cubic bbr')):
             self.write(key, value)
@@ -177,20 +177,20 @@ class BbrMenuTests(unittest.TestCase):
     def test_enable_requires_confirmation_and_does_not_restart_service(self):
         for answer in ('', 'n', 'no', 'y', 'Y'):
             with self.subTest(answer=answer), patch('builtins.input', return_value=answer) as reader, \
-                    patch('sbmanager.cli.bbr.enable') as enable, \
-                    patch('sbmanager.system.systemd.Systemd.restart') as restart, \
+                    patch('sbctl.cli.bbr.enable') as enable, \
+                    patch('sbctl.system.systemd.Systemd.restart') as restart, \
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 network_action(2, Mock())
                 self.assertEqual(answer.lower() == 'y', enable.called)
-                self.assertIn('/etc/sysctl.d/99-sbmanager-bbr.conf', reader.call_args.args[0])
+                self.assertIn('/etc/sysctl.d/99-sbctl-bbr.conf', reader.call_args.args[0])
                 self.assertIn('全机 TCP', reader.call_args.args[0])
                 restart.assert_not_called()
                 self.assertEqual(answer.lower() == 'y', 'BBR 已开启' in output.getvalue())
 
     def test_enable_failure_has_no_success_message_and_menu_stays_usable(self):
         with patch('builtins.input', side_effect=['7', '2', 'y', '0', '0']), \
-                patch('sbmanager.cli.bbr.enable', side_effect=ValidationError('内核不支持 BBR')), \
-                patch('sbmanager.cli.bbr.enabled', return_value=False), \
+                patch('sbctl.cli.bbr.enable', side_effect=ValidationError('内核不支持 BBR')), \
+                patch('sbctl.cli.bbr.enabled', return_value=False), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), Mock()))
         self.assertIn('操作未完成：内核不支持 BBR', output.getvalue())
@@ -200,8 +200,8 @@ class BbrMenuTests(unittest.TestCase):
         deployment = Mock()
         deployment.service.active.side_effect = [False, True]
         with patch('builtins.input', side_effect=['7', '2', 'y', '0', '0']), \
-                patch('sbmanager.cli.bbr.enable') as enable, \
-                patch('sbmanager.cli.bbr.enabled', side_effect=[False, True]) as enabled, \
+                patch('sbctl.cli.bbr.enable') as enable, \
+                patch('sbctl.cli.bbr.enabled', side_effect=[False, True]) as enabled, \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), deployment))
         text = output.getvalue()
@@ -218,7 +218,7 @@ class BbrMenuTests(unittest.TestCase):
         deployment = Mock()
         deployment.service.active.side_effect = subprocess.TimeoutExpired('systemctl', 10)
         with patch('builtins.input', return_value='0'), \
-                patch('sbmanager.cli.bbr.enabled', side_effect=OSError('no procfs')), \
+                patch('sbctl.cli.bbr.enabled', side_effect=OSError('no procfs')), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), deployment))
         self.assertRegex(output.getvalue(), r'BBR\s+○ 未知（读取失败）')
@@ -230,8 +230,8 @@ class BbrMenuTests(unittest.TestCase):
         import unicodedata
 
         with patch('builtins.input', return_value='0'), \
-                patch('sbmanager.cli.bbr.enabled', return_value=True), \
-                patch('sbmanager.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
+                patch('sbctl.cli.bbr.enabled', return_value=True), \
+                patch('sbctl.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(Mock(), Mock(), Mock()))
         for line in output.getvalue().splitlines():

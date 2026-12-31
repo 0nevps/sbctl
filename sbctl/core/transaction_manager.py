@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import time
 import uuid
-from sbmanager.core.config_builder import build
-from sbmanager.security import ValidationError
+from sbctl.core.config_builder import build
+from sbctl.security import ValidationError
 
 
 def atomic_write(path, content):
@@ -73,7 +73,7 @@ class Deployment:
         self.journal.unlink()
 
     def apply(self, state):
-        from sbmanager.core.validation import validate_state
+        from sbctl.core.validation import validate_state
         validate_state(state)
         config = build(state, str(self.store.directory / 'acme'))
         candidate = self.store.directory / 'candidate.json'
@@ -85,7 +85,7 @@ class Deployment:
                 if not self.service.active():
                     self.service.preflight(config)
                 elif self.config_path.exists():
-                    from sbmanager.system.network import inbound_listeners
+                    from sbctl.system.network import inbound_listeners
                     current = json.loads(self.config_path.read_text())
                     reused = {(proto, port) for proto, _, port in inbound_listeners(current)}
                     if any(i.get('tls', {}).get('certificate_provider') for i in current.get('inbounds', [])):

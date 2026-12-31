@@ -7,21 +7,22 @@ import shutil
 import subprocess
 import sys
 import unicodedata
-from sbmanager.modules.node_manager import (
+from sbctl.modules.node_manager import (
     PROTOCOL_LABELS, ask_inbound_ports, configure, domain, host, is_ip, websocket_path)
-from sbmanager.modules.export_manager import export_user
-from sbmanager.modules.certificate_manager import inspect
-from sbmanager.core.port_hopping import hop_range
-from sbmanager.core.transaction_manager import atomic_write, encode
-from sbmanager.core.forwarding import check_forward_conflict, validate_forward_listener
-from sbmanager.security import PortInUse, ValidationError
-from sbmanager.system.network import check_available
-from sbmanager.egress.registry import driver
-from sbmanager.egress.links import parse_link
-from sbmanager.system import bbr, network, reality_neighbors
+from sbctl.modules.export_manager import export_user
+from sbctl.modules.certificate_manager import inspect
+from sbctl.core.port_hopping import hop_range
+from sbctl.core.transaction_manager import atomic_write, encode
+from sbctl.core.forwarding import check_forward_conflict, validate_forward_listener
+from sbctl.security import PortInUse, ValidationError
+from sbctl.system.network import check_available
+from sbctl.egress.registry import driver
+from sbctl.egress.links import parse_link
+from sbctl.system import bbr, network, reality_neighbors
 
 
 STYLES = {
+    'banner': '\033[32m',
     'title': '\033[1;36m',
     'section': '\033[1;36m',
     'accent': '\033[36m',
@@ -31,6 +32,16 @@ STYLES = {
     'warning': '\033[33m',
     'error': '\033[31m',
 }
+BANNER = (
+    r"  _           ______   ______      ______   _________   _____",
+    r" \ \        .' ____ \ |_   _ \   .' ___  | |  _   _  | |_   _|",
+    r"  \ \       | (___ \_|  | |_) | / .'   \_| |_/ | | \_|   | |",
+    r"   > >       _.____`.   |  __'. | |            | |       | |   _",
+    r"  / /______ | \____) | _| |__) |\ `.___.'\    _| |_     _| |__/ |",
+    r" /_/|______| \______.'|_______/  `._____.'   |_____|   |________|",
+)
+BANNER_TAGLINE = 'Welcome to SBCTL · Sing-Box Control Panel.'
+BANNER_WIDTH = max(len(line) for line in BANNER)
 TONE_ICONS = {
     'success': '✓',
     'warning': '!',
@@ -77,7 +88,7 @@ def ask(label, tone='accent'):
 
 def menu_width():
     """Leave one terminal column free to avoid automatic wrapping of rules."""
-    return max(1, min(56, shutil.get_terminal_size(fallback=(80, 24)).columns - 1))
+    return max(1, min(BANNER_WIDTH, shutil.get_terminal_size(fallback=(80, 24)).columns - 1))
 
 
 def display_width(text):
@@ -112,7 +123,16 @@ def menu_rule():
 def menu_heading(title):
     print()
     width = menu_width()
-    heading = 'SING-BOX MANAGER · 主菜单' if title == '主菜单' else title
+    if title == '主菜单' and width >= BANNER_WIDTH:
+        for line in BANNER:
+            print(styled(line, 'banner'))
+        print()
+        print(styled('  ' + BANNER_TAGLINE, 'banner'))
+        print()
+        menu_rule()
+        print()
+        return
+    heading = 'SBCTL · 主菜单' if title == '主菜单' else title
     heading_width = display_width(heading)
     if width >= 6 and heading_width <= width - 4:
         inner = width - 2
@@ -672,25 +692,25 @@ def service_action(action, manager, deployment):
 
 def maintenance_action(action, manager, deployment):
     if action == 1:
-        from sbmanager.system.maintenance import update
+        from sbctl.system.maintenance import update
         message('将从安装来源仓库 main 获取最新安装脚本；保留数据和配置。'
                 '安装器会确认更新，运行中的服务可能短暂中断。', tone='warning')
         update()
     elif action == 2:
-        from sbmanager.system.kernel import upgrade
+        from sbctl.system.kernel import upgrade
         version = ask('sing-box 版本（1.14.x，不加 v）')
         if confirm('将替换 sing-box 程序；运行中的服务会重启，连接可能短暂中断。'):
             upgrade(deployment, version)
             message('sing-box 已升级')
     elif action == 3:
-        from sbmanager.system.maintenance import uninstall, uninstall_paths
-        warning = ('卸载将停止并移除 sbmanager-sing-box.service，永久删除以下路径，'
-                   '包括全部用户、节点、密钥、证书缓存、备份和 sbmanager 指令：\n'
+        from sbctl.system.maintenance import uninstall, uninstall_paths
+        warning = ('卸载将停止并移除 sbctl-sing-box.service，永久删除以下路径，'
+                   '包括全部用户、节点、密钥、证书缓存、备份和 sbctl 指令：\n'
                    + '\n'.join(str(path) for path in uninstall_paths())
                    + '\n无法撤销。手动导出到其他目录的文件和系统依赖不会删除。')
         if confirm(warning):
             uninstall()
-            message('已卸载全部安装文件、数据、配置和 sbmanager 指令')
+            message('已卸载全部安装文件、数据、配置和 sbctl 指令')
             return True
 
 
@@ -744,7 +764,7 @@ def network_action(action, manager):
                 message('设置已保存；首次使用请到“服务管理”检查配置并启动服务', tone='warning')
     elif action == 2:
         if confirm('将修改全机 TCP 默认拥塞控制为 BBR、默认队列为 fq，并写入 '
-                   '/etc/sysctl.d/99-sbmanager-bbr.conf 持久保存；影响不只限于 sing-box。'
+                   '/etc/sysctl.d/99-sbctl-bbr.conf 持久保存；影响不只限于 sing-box。'
                    '不更换内核，不重启服务。'):
             bbr.enable()
             message('BBR 已开启，fq / bbr 运行参数已检查，重启配置已保存')

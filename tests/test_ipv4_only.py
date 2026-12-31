@@ -8,13 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import run
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.core.transaction_manager import Deployment
-from sbmanager.modules.manager import Manager
-from sbmanager.security import ValidationError
-from sbmanager.system.singbox import SingBox
+from sbctl.cli import run
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.core.transaction_manager import Deployment
+from sbctl.modules.manager import Manager
+from sbctl.security import ValidationError
+from sbctl.system.singbox import SingBox
 from test_deployment import Engine, Service
 
 

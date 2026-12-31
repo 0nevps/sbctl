@@ -1,8 +1,8 @@
 import ipaddress
 import re
 import secrets
-from sbmanager.security import ValidationError, text, identifier
-from sbmanager.system.network import check_reality_target
+from sbctl.security import ValidationError, text, identifier
+from sbctl.system.network import check_reality_target
 
 PROTOCOL_LABELS = {'reality': 'VLESS + REALITY + Vision', 'hysteria2': 'Hysteria2',
                    'cloudflare_ws': 'VLESS + WebSocket + TLS', 'anytls': 'AnyTLS', 'snell': 'Snell v5'}

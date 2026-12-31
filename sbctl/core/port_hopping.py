@@ -1,6 +1,6 @@
 import re
 
-from sbmanager.security import PortInUse, ValidationError
+from sbctl.security import PortInUse, ValidationError
 
 
 def hop_range(settings):

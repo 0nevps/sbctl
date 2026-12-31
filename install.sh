@@ -12,7 +12,7 @@ command -v systemctl >/dev/null || { echo '找不到 systemctl 命令，无法�
 case $(uname -m) in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo '不支持这台机器的 CPU 类型，目前仅支持 x86_64 和 ARM64' >&2; exit 1;; esac
 apt-get update
 apt-get install -y python3 ca-certificates curl tar iproute2 util-linux procps kmod nftables
-exec 9>/run/sbmanager-install.lock
+exec 9>/run/sbctl-install.lock
 flock -n 9 || { echo '另一个安装、更新或卸载操作正在进行。请等待完成后重试' >&2; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -20,11 +20,11 @@ fetch() { curl --proto '=https' --tlsv1.2 --retry 3 -fsSL "$1" -o "$2"; }
 open_menu() {
     # The menu must not inherit installation locks or the curl pipeline's stdin.
     exec 8>&- 9>&-
-    if [[ ${SBMANAGER_NO_MENU:-0} == 1 ]]; then return; fi
+    if [[ ${SBCTL_NO_MENU:-0} == 1 ]]; then return; fi
     if ( : </dev/tty >/dev/tty ) 2>/dev/null; then
-        /usr/local/bin/sbmanager </dev/tty >/dev/tty
+        /usr/local/bin/sbctl </dev/tty >/dev/tty
     else
-        echo '运行 sudo sbmanager 打开菜单。'
+        echo '运行 sudo sbctl 打开菜单。'
     fi
 }
 download_source() {
@@ -59,7 +59,7 @@ with tarfile.open(root / 'package.tar.gz') as archive:
             raise SystemExit('源码包目录结构不正确，已停止安装')
     files = {str(pathlib.PurePosixPath(member.name).relative_to(prefix))
              for member in members if member.isfile()}
-    if not {'main.py', 'install.sh', 'sbmanager/app.py'} <= files:
+    if not {'main.py', 'install.sh', 'sbctl/app.py'} <= files:
         raise SystemExit('源码包缺少必要程序文件，已停止安装')
     destination = root / 'package'
     destination.mkdir(mode=0o700)
@@ -78,12 +78,12 @@ download_source
 # Pin the default engine independently of the manager's main branch,
 # while preserving a newer 1.14.x sing-box previously upgraded by the user.
 engine_version=1.14.4
-if [[ -x /opt/sbmanager/current/sing-box ]]; then
+if [[ -x /opt/sbctl/current/sing-box ]]; then
     installed_version=$(python3 -I - "$engine_version" <<'VERSION'
 import re, subprocess, sys
 pinned = tuple(int(part) for part in sys.argv[1].split('.'))
 try:
-    output = subprocess.run(['/opt/sbmanager/current/sing-box', 'version'],
+    output = subprocess.run(['/opt/sbctl/current/sing-box', 'version'],
                             capture_output=True, text=True, timeout=10, check=True).stdout
 except (OSError, subprocess.SubprocessError):
     output = ''
@@ -114,14 +114,14 @@ with tarfile.open(root/'engine.tar.gz') as archive:
 PY
 chmod 700 "$tmp/sing-box"
 "$tmp/sing-box" version | grep -q with_acme
-mkdir -p /opt/sbmanager/builds /var/lib/sbmanager /etc/sbmanager
-chmod 700 /var/lib/sbmanager /etc/sbmanager
-old=$(readlink /opt/sbmanager/current || true)
-if [[ -f /var/lib/sbmanager/transaction.json ]]; then
-    echo '上次修改尚未恢复完成，已停止安装。请先运行旧版 sudo sbmanager 尝试自动恢复；失败时检查服务日志，不要删除 transaction.json' >&2
+mkdir -p /opt/sbctl/builds /var/lib/sbctl /etc/sbctl
+chmod 700 /var/lib/sbctl /etc/sbctl
+old=$(readlink /opt/sbctl/current || true)
+if [[ -f /var/lib/sbctl/transaction.json ]]; then
+    echo '上次修改尚未恢复完成，已停止安装。请先运行旧版 sudo sbctl 尝试自动恢复；失败时检查服务日志，不要删除 transaction.json' >&2
     exit 1
 fi
-python3 - /var/lib/sbmanager/state.json <<'CHECK_STATE'
+python3 - /var/lib/sbctl/state.json <<'CHECK_STATE'
 import json,pathlib,sys
 p=pathlib.Path(sys.argv[1])
 if p.exists() and json.loads(p.read_text()).get('schema_version') != 1:
@@ -133,68 +133,68 @@ if [[ -n "$old" ]]; then
     [[ "$answer" == [yY] ]] || exit 0
 fi
 # Do not run package installation concurrently with manager mutations.
-exec 8>/var/lib/sbmanager/state.lock
+exec 8>/var/lib/sbctl/state.lock
 flock -x 8
-if [[ -f /etc/sbmanager/config.json ]]; then
-    "$tmp/sing-box" check -c /etc/sbmanager/config.json
+if [[ -f /etc/sbctl/config.json ]]; then
+    "$tmp/sing-box" check -c /etc/sbctl/config.json
 fi
-backup_dir="/var/lib/sbmanager/install-backups/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+backup_dir="/var/lib/sbctl/install-backups/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$backup_dir"
-for source_file in /var/lib/sbmanager/state.json /etc/sbmanager/config.json /etc/systemd/system/sbmanager-sing-box.service /usr/local/bin/sbmanager; do
+for source_file in /var/lib/sbctl/state.json /etc/sbctl/config.json /etc/systemd/system/sbctl-sing-box.service /usr/local/bin/sbctl; do
     if [[ -f "$source_file" ]]; then cp -p "$source_file" "$backup_dir/$(basename "$source_file")"; fi
 done
 was_active=0
-if systemctl is-active --quiet sbmanager-sing-box.service; then was_active=1; fi
+if systemctl is-active --quiet sbctl-sing-box.service; then was_active=1; fi
 rollback_ready=1
 rollback_install() {
     result=$?
     if [[ $result -ne 0 && $rollback_ready -eq 1 ]]; then
         if [[ -n "$old" ]]; then
-            ln -sfn "$old" /opt/sbmanager/current.rollback
-            mv -Tf /opt/sbmanager/current.rollback /opt/sbmanager/current
+            ln -sfn "$old" /opt/sbctl/current.rollback
+            mv -Tf /opt/sbctl/current.rollback /opt/sbctl/current
         else
-            rm -f /opt/sbmanager/current
+            rm -f /opt/sbctl/current
         fi
-        if [[ -f "$backup_dir/sbmanager-sing-box.service" ]]; then
-            cp -p "$backup_dir/sbmanager-sing-box.service" /etc/systemd/system/sbmanager-sing-box.service
+        if [[ -f "$backup_dir/sbctl-sing-box.service" ]]; then
+            cp -p "$backup_dir/sbctl-sing-box.service" /etc/systemd/system/sbctl-sing-box.service
         else
-            systemctl disable --now sbmanager-sing-box.service || true
-            rm -f /etc/systemd/system/sbmanager-sing-box.service
+            systemctl disable --now sbctl-sing-box.service || true
+            rm -f /etc/systemd/system/sbctl-sing-box.service
         fi
-        if [[ -f "$backup_dir/sbmanager" ]]; then
-            cp -p "$backup_dir/sbmanager" /usr/local/bin/sbmanager
+        if [[ -f "$backup_dir/sbctl" ]]; then
+            cp -p "$backup_dir/sbctl" /usr/local/bin/sbctl
         else
-            rm -f /usr/local/bin/sbmanager
+            rm -f /usr/local/bin/sbctl
         fi
         systemctl daemon-reload || true
-        if [[ $was_active -eq 1 ]]; then systemctl restart sbmanager-sing-box.service || true; fi
+        if [[ $was_active -eq 1 ]]; then systemctl restart sbctl-sing-box.service || true; fi
         echo "安装未完成，已尝试恢复旧程序，但仍需检查服务是否正常。备份保存在 $backup_dir；请保留备份，不要删除现有数据" >&2
     fi
     rm -rf "$tmp"
 }
 trap rollback_install EXIT
-install_dir=$(mktemp -d "/opt/sbmanager/builds/${commit:0:12}.XXXXXX")
+install_dir=$(mktemp -d "/opt/sbctl/builds/${commit:0:12}.XXXXXX")
 cp -R "$tmp/package/." "$install_dir/"
 install -m 755 "$tmp/sing-box" "$install_dir/sing-box"
 printf '%s\n' "$commit" > "$install_dir/.source-commit"
 printf '%s\n' "$repo" > "$install_dir/.source-repository"
-ln -sfn "$install_dir" /opt/sbmanager/current.new
-mv -Tf /opt/sbmanager/current.new /opt/sbmanager/current
-cat > /usr/local/bin/sbmanager <<'WRAPPER'
+ln -sfn "$install_dir" /opt/sbctl/current.new
+mv -Tf /opt/sbctl/current.new /opt/sbctl/current
+cat > /usr/local/bin/sbctl <<'WRAPPER'
 #!/bin/sh
-exec python3 /opt/sbmanager/current/main.py --sing-box /opt/sbmanager/current/sing-box "$@"
+exec python3 /opt/sbctl/current/main.py --sing-box /opt/sbctl/current/sing-box "$@"
 WRAPPER
-chmod 755 /usr/local/bin/sbmanager
-cat > /etc/systemd/system/sbmanager-sing-box.service <<'UNIT'
+chmod 755 /usr/local/bin/sbctl
+cat > /etc/systemd/system/sbctl-sing-box.service <<'UNIT'
 [Unit]
-Description=Sing-Box Manager engine
+Description=SBCTL sing-box engine
 After=network-online.target nftables.service
 Wants=network-online.target
 [Service]
-WorkingDirectory=/opt/sbmanager/current
-ExecStartPre=/usr/bin/python3 -m sbmanager.system.port_hopping apply
-ExecStart=/opt/sbmanager/current/sing-box run -c /etc/sbmanager/config.json
-ExecStopPost=/usr/bin/python3 -m sbmanager.system.port_hopping clear
+WorkingDirectory=/opt/sbctl/current
+ExecStartPre=/usr/bin/python3 -m sbctl.system.port_hopping apply
+ExecStart=/opt/sbctl/current/sing-box run -c /etc/sbctl/config.json
+ExecStopPost=/usr/bin/python3 -m sbctl.system.port_hopping clear
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -203,14 +203,14 @@ LimitNOFILE=1048576
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable sbmanager-sing-box.service
+systemctl enable sbctl-sing-box.service
 if [[ $was_active -eq 1 ]]; then
-    if ! systemctl restart sbmanager-sing-box.service || ! systemctl is-active --quiet sbmanager-sing-box.service; then
+    if ! systemctl restart sbctl-sing-box.service || ! systemctl is-active --quiet sbctl-sing-box.service; then
         exit 1
     fi
 fi
 rollback_ready=0
-python3 -I - /opt/sbmanager/builds /var/lib/sbmanager/install-backups "$install_dir" "$old" <<'PRUNE' || true
+python3 -I - /opt/sbctl/builds /var/lib/sbctl/install-backups "$install_dir" "$old" <<'PRUNE' || true
 import pathlib, shutil, sys
 builds, backups = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 current, previous = sys.argv[3], sys.argv[4]

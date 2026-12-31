@@ -5,8 +5,8 @@ import ssl
 import unittest
 from unittest.mock import MagicMock, patch
 
-from sbmanager import cli
-from sbmanager.system import reality_neighbors as neighbors
+from sbctl import cli
+from sbctl.system import reality_neighbors as neighbors
 
 
 class NeighborTests(unittest.TestCase):

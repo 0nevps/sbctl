@@ -1,8 +1,8 @@
 """sing-box 1.14 server configuration generated exclusively from business state."""
-from sbmanager.security import ValidationError
+from sbctl.security import ValidationError
 
 
-def build(state, acme_directory='/var/lib/sbmanager/acme'):
+def build(state, acme_directory='/var/lib/sbctl/acme'):
     config = {'log': {'level': 'warn', 'timestamp': True}, 'inbounds': [],
               'outbounds': [{'type': 'direct', 'tag': 'direct'}],
               'route': {'rules': [], 'final': 'direct'}}
@@ -12,7 +12,7 @@ def build(state, acme_directory='/var/lib/sbmanager/acme'):
         config['outbounds'].append({'type': 'direct', 'tag': 'direct-ipv4',
             'domain_resolver': {'server': 'local-dns', 'strategy': 'ipv4_only'}})
     for key, profile in state['egress'].items():
-        from sbmanager.egress.registry import driver
+        from sbctl.egress.registry import driver
         config['outbounds'].append(driver(profile['protocol']).build_outbound(profile))
     domains = sorted({i['settings']['server_name'] for i in state['inbounds'].values()
                       if i['protocol'] not in ('reality', 'snell') and i.get('settings')})
@@ -84,7 +84,7 @@ def build(state, acme_directory='/var/lib/sbmanager/acme'):
                 if protocol == 'cloudflare_ws':
                     node['transport'] = {'type': 'ws', 'path': settings['path']}
         config['inbounds'].append(node)
-    from sbmanager.core.forwarding import build_forwards
+    from sbctl.core.forwarding import build_forwards
     for node in build_forwards(state):
         config['inbounds'].append(node)
         config['route']['rules'].append({'inbound': [node['tag']], 'action': 'route', 'outbound': 'direct'})

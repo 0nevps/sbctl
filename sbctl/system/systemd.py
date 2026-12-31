@@ -1,17 +1,17 @@
 import ipaddress
 import json
 import socket
-from sbmanager.system.network import inbound_listeners
+from sbctl.system.network import inbound_listeners
 import subprocess
 import time
-from sbmanager.security import ValidationError
+from sbctl.security import ValidationError
 
 
 class Systemd:
-    unit = 'sbmanager-sing-box.service'
+    unit = 'sbctl-sing-box.service'
 
     def preflight(self, config):
-        from sbmanager.system.network import check_available
+        from sbctl.system.network import check_available
         check_available(config)
 
     def active(self):

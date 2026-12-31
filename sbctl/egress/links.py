@@ -3,8 +3,8 @@ import base64
 import binascii
 import re
 from urllib.parse import unquote, urlsplit
-from sbmanager.egress.registry import driver
-from sbmanager.security import ValidationError, text
+from sbctl.egress.registry import driver
+from sbctl.security import ValidationError, text
 
 
 def decode64(value):

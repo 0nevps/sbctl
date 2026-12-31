@@ -7,13 +7,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import Cancelled, forward_action, run
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.core.transaction_manager import Deployment
-from sbmanager.modules.manager import Manager
-from sbmanager.security import ValidationError
-from sbmanager.system.singbox import SingBox
+from sbctl.cli import Cancelled, forward_action, run
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.core.transaction_manager import Deployment
+from sbctl.modules.manager import Manager
+from sbctl.security import ValidationError
+from sbctl.system.singbox import SingBox
 from test_deployment import Engine, Service
 
 
@@ -116,7 +116,7 @@ class ForwardingTests(unittest.TestCase):
             self.manager.add_forward({**self.values, 'name': f'DNS-{network}',
                                       'network': network, 'listen_port': 15353 + index})
         before = self.store.path.read_bytes()
-        with patch('sbmanager.cli.menu_width', return_value=160), \
+        with patch('sbctl.cli.menu_width', return_value=160), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             forward_action(1, self.manager)
         rows = [line for line in output.getvalue().splitlines() if line.lstrip().startswith(('1)', '2)', '3)'))]
@@ -136,7 +136,7 @@ class ForwardingTests(unittest.TestCase):
         answers = ['4', '2', 'DNS', '', '', '15353', '1.1.1.1', '53', '1',
                    '4', '1', 'n', '0', '0']
         output = io.StringIO()
-        with patch('builtins.input', side_effect=answers), patch('sbmanager.cli.check_available'), \
+        with patch('builtins.input', side_effect=answers), patch('sbctl.cli.check_available'), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(0, run(self.manager, Mock(), Mock()))
         self.assertIn('TCP + UDP', output.getvalue())
@@ -155,7 +155,7 @@ class ForwardingTests(unittest.TestCase):
                    'nas.example.com', '56565']
         output = io.StringIO()
         with patch('builtins.input', side_effect=answers) as prompt, \
-                patch('sbmanager.system.network.socket.socket') as factory, \
+                patch('sbctl.system.network.socket.socket') as factory, \
                 patch.object(self.service, 'restart', wraps=self.service.restart) as restart, \
                 contextlib.redirect_stdout(output):
             def bind(address):
@@ -182,7 +182,7 @@ class ForwardingTests(unittest.TestCase):
         self.deploy()
         before = self.store.path.read_bytes(), self.deployment.config_path.read_bytes()
         with patch('builtins.input', side_effect=['NAS', '', '', '56565', '0']) as prompt, \
-                patch('sbmanager.system.network.socket.socket') as factory, \
+                patch('sbctl.system.network.socket.socket') as factory, \
                 patch.object(self.service, 'restart') as restart, \
                 contextlib.redirect_stdout(io.StringIO()):
             factory.return_value.__enter__.return_value.bind.side_effect = OSError(
@@ -197,7 +197,7 @@ class ForwardingTests(unittest.TestCase):
         self.manager.add_forward({**self.values, 'network': 'tcp'})
         with patch('builtins.input', side_effect=['NAS', '127.0.0.1', '2', '15353',
                                                  '15354', 'nas.example.com', '56565']), \
-                patch('sbmanager.system.network.socket.socket') as factory, \
+                patch('sbctl.system.network.socket.socket') as factory, \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             forward_action(2, self.manager)
         self.assertEqual(2, factory.return_value.__enter__.return_value.bind.call_count)
@@ -211,7 +211,7 @@ class ForwardingTests(unittest.TestCase):
         for choice, protocol in (('2', 'TCP'), ('3', 'UDP')):
             with self.subTest(protocol=protocol), patch('builtins.input', side_effect=[
                     'NAS', '127.0.0.1', choice, '56565', '0']) as prompt, \
-                    patch('sbmanager.system.network.socket.socket') as factory, \
+                    patch('sbctl.system.network.socket.socket') as factory, \
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 factory.return_value.__enter__.return_value.bind.side_effect = OSError(
                     errno.EADDRINUSE, 'Address already in use')
@@ -226,7 +226,7 @@ class ForwardingTests(unittest.TestCase):
         import errno
         answers = ['NAS', '', '2', '56565', 'nas.example.com', '56565', '56566']
         with patch('builtins.input', side_effect=answers) as prompt, \
-                patch('sbmanager.system.network.socket.socket') as factory, \
+                patch('sbctl.system.network.socket.socket') as factory, \
                 contextlib.redirect_stdout(io.StringIO()):
             factory.return_value.__enter__.return_value.bind.side_effect = [
                 None, OSError(errno.EADDRINUSE, 'Address already in use'), None, None]
@@ -297,7 +297,7 @@ class ForwardingTests(unittest.TestCase):
     def test_cli_edit_all_fields_and_keep_defaults(self):
         key = self.manager.add_forward(self.values)
         answers = ['4', '3', '1', 'New DNS', '::1', '3', '15354', 'dns.example.com', '5353', '0', '0']
-        with patch('builtins.input', side_effect=answers), patch('sbmanager.cli.check_available'), \
+        with patch('builtins.input', side_effect=answers), patch('sbctl.cli.check_available'), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, run(self.manager, Mock(), Mock()))
         self.assertIn('编辑转发', output.getvalue())
@@ -307,7 +307,7 @@ class ForwardingTests(unittest.TestCase):
                          self.store.read()['forwards'][key])
         before = self.store.path.read_bytes()
         with patch('builtins.input', side_effect=['1'] + [''] * 6) as prompt, \
-                patch('sbmanager.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
+                patch('sbctl.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
             forward_action(3, self.manager)
         self.assertEqual(before, self.store.path.read_bytes())
         check.assert_called()
@@ -323,7 +323,7 @@ class ForwardingTests(unittest.TestCase):
         before = self.store.path.read_bytes(), self.deployment.config_path.read_bytes()
         for answers in (['0'], *(['1'] + [''] * index + ['0'] for index in range(6))):
             with self.subTest(answers=answers), patch('builtins.input', side_effect=answers), \
-                    patch('sbmanager.cli.check_available'), patch.object(self.service, 'restart') as restart, \
+                    patch('sbctl.cli.check_available'), patch.object(self.service, 'restart') as restart, \
                     contextlib.redirect_stdout(io.StringIO()), self.assertRaises(Cancelled):
                 forward_action(3, self.manager)
             restart.assert_not_called()
@@ -333,19 +333,19 @@ class ForwardingTests(unittest.TestCase):
         key = self.manager.add_forward({**self.values, 'network': 'tcp'})
         self.deploy()
         with patch('builtins.input', side_effect=['1', '', '', '', '', '8.8.8.8', '']), \
-                patch('sbmanager.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
+                patch('sbctl.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
             forward_action(3, self.manager)
         check.assert_not_called()
         self.assertEqual('8.8.8.8', self.store.read()['forwards'][key]['target'])
         with patch('builtins.input', side_effect=['1', '', '', '1', '', '', '']), \
-                patch('sbmanager.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
+                patch('sbctl.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
             forward_action(3, self.manager)
         self.assertEqual(2, check.call_count)
         for args in check.call_args_list:
             self.assertEqual([{'type': 'direct', 'listen': '127.0.0.1', 'listen_port': 15353,
                                'network': 'udp'}], args.args[0]['inbounds'])
         with patch('builtins.input', side_effect=['1', '', '', '2', '', '', '']), \
-                patch('sbmanager.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
+                patch('sbctl.cli.check_available') as check, contextlib.redirect_stdout(io.StringIO()):
             forward_action(3, self.manager)
         check.assert_not_called()
         self.assertEqual('tcp', self.store.read()['forwards'][key]['network'])
@@ -356,21 +356,21 @@ class ForwardingTests(unittest.TestCase):
         self.service.stop()
         before = self.store.path.read_bytes(), self.deployment.config_path.read_bytes()
         with patch('builtins.input', side_effect=['1', '', '', '', '', '0']), \
-                patch('sbmanager.cli.check_available', side_effect=ValidationError('bind failed')) as check, \
+                patch('sbctl.cli.check_available', side_effect=ValidationError('bind failed')) as check, \
                 contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValidationError, 'bind failed'):
             forward_action(3, self.manager)
         check.assert_called_once()
         self.assertEqual(before, (self.store.path.read_bytes(), self.deployment.config_path.read_bytes()))
 
     def test_cli_edit_conflicting_port_retries_and_retains_destination(self):
-        from sbmanager.security import PortInUse
+        from sbctl.security import PortInUse
         key = self.manager.add_forward({**self.values, 'network': 'tcp'})
         self.manager.add_forward({**self.values, 'listen_port': 15354, 'network': 'tcp'})
         self.deploy()
         before = self.store.path.read_bytes(), self.deployment.config_path.read_bytes()
         answers = ['1', 'Updated', '', '', '15354', '15355', '8.8.8.8', '5353', '15356']
         with patch('builtins.input', side_effect=answers) as prompt, \
-                patch('sbmanager.cli.check_available') as check, \
+                patch('sbctl.cli.check_available') as check, \
                 patch.object(self.service, 'restart', wraps=self.service.restart) as restart, \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             def probe(config):

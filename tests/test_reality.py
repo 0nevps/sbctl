@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.core.state_manager import StateStore
-from sbmanager.modules.manager import Manager
-from sbmanager.modules.node_manager import configure, websocket_path
-from sbmanager.security import ValidationError
-from sbmanager.system.network import check_reality_target
+from sbctl.core.state_manager import StateStore
+from sbctl.modules.manager import Manager
+from sbctl.modules.node_manager import configure, websocket_path
+from sbctl.security import ValidationError
+from sbctl.system.network import check_reality_target
 
 
 class RealityTests(unittest.TestCase):
@@ -40,11 +40,11 @@ class RealityTests(unittest.TestCase):
             engine = Mock()
             engine.keypair.return_value = ('private', 'public')
             values = {'port': 443, 'public_port': 443, 'public_host': 'proxy.example', 'handshake': 'target.example'}
-            with patch('sbmanager.modules.node_manager.check_reality_target') as probe:
+            with patch('sbctl.modules.node_manager.check_reality_target') as probe:
                 configure(manager, engine, iid, values)
                 probe.assert_called_once_with('target.example', 'target.example', 443)
             before = manager.store.path.read_bytes()
-            with patch('sbmanager.modules.node_manager.check_reality_target', side_effect=ValidationError('failed')):
+            with patch('sbctl.modules.node_manager.check_reality_target', side_effect=ValidationError('failed')):
                 with self.assertRaises(ValidationError):
                     configure(manager, engine, iid, dict(values, server_name='other.example'))
             self.assertEqual(before, manager.store.path.read_bytes())

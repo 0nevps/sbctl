@@ -1,5 +1,5 @@
-from sbmanager.egress.drivers import http, shadowsocks, socks5
-from sbmanager.security import ValidationError
+from sbctl.egress.drivers import http, shadowsocks, socks5
+from sbctl.security import ValidationError
 
 DRIVERS = {'http': http, 'socks5': socks5, 'ss': shadowsocks}
 

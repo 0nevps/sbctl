@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import run
-from sbmanager.core.state_manager import StateStore
-from sbmanager.modules.manager import Manager
-from sbmanager.security import ValidationError
+from sbctl.cli import run
+from sbctl.core.state_manager import StateStore
+from sbctl.modules.manager import Manager
+from sbctl.security import ValidationError
 
 
 def add_parallel(directory, number):
@@ -83,7 +83,7 @@ class BusinessTests(unittest.TestCase):
 
     def test_replacement_failure_preserves_state(self):
         before = self.store.path.read_bytes()
-        with patch('sbmanager.core.state_manager.os.replace', side_effect=OSError('disk error')):
+        with patch('sbctl.core.state_manager.os.replace', side_effect=OSError('disk error')):
             with self.assertRaises(OSError):
                 self.manager.add_user('Bob')
         self.assertEqual(before, self.store.path.read_bytes())
@@ -125,7 +125,7 @@ class BusinessTests(unittest.TestCase):
                                                         'username': 'u', 'password': 'p'})
 
     def test_corrupted_inbound_settings_rejected_and_parse_int_is_chinese(self):
-        from sbmanager.cli import parse_int
+        from sbctl.cli import parse_int
         with self.assertRaises(ValidationError):
             self.store.update(lambda state: state['inbounds'][self.first].update(settings='broken'))
         with self.assertRaisesRegex(ValidationError, '监听端口必须是整数'):

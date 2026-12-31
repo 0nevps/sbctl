@@ -8,17 +8,17 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from sbmanager.cli import Cancelled, node_action
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.core.transaction_manager import Deployment
-from sbmanager.core.validation import validate_state
-from sbmanager.modules.certificate_manager import inspect
-from sbmanager.modules.export_manager import export_user
-from sbmanager.modules.manager import Manager
-from sbmanager.modules.node_manager import ask_inbound_ports, configure
-from sbmanager.security import ValidationError
-from sbmanager.system.network import inbound_listeners
+from sbctl.cli import Cancelled, node_action
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.core.transaction_manager import Deployment
+from sbctl.core.validation import validate_state
+from sbctl.modules.certificate_manager import inspect
+from sbctl.modules.export_manager import export_user
+from sbctl.modules.manager import Manager
+from sbctl.modules.node_manager import ask_inbound_ports, configure
+from sbctl.security import ValidationError
+from sbctl.system.network import inbound_listeners
 from test_deployment import Engine, Service
 
 
@@ -107,7 +107,7 @@ class AnyTLSTests(unittest.TestCase):
         self.assertTrue(config['certificate_providers'][0]['disable_tls_alpn_challenge'])
         self.assertNotIn('padding_scheme', node)
         self.assertEqual([('tcp', '::', 443), ('tcp', '::', 8443)], list(inbound_listeners(config)))
-        with patch('sbmanager.modules.certificate_manager.socket.getaddrinfo', return_value=[]):
+        with patch('sbctl.modules.certificate_manager.socket.getaddrinfo', return_value=[]):
             report = inspect(state, self.temp.name)
         self.assertEqual(['cert.example'], [item['domain'] for item in report['domains']])
 

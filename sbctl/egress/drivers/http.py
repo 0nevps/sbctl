@@ -1,6 +1,6 @@
 """HTTP CONNECT proxy outbound."""
-from sbmanager.egress.drivers.common import endpoint, authentication, tcp_connection
-from sbmanager.security import ValidationError
+from sbctl.egress.drivers.common import endpoint, authentication, tcp_connection
+from sbctl.security import ValidationError
 
 
 def validate(values):

@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import run
-from sbmanager.core.state_manager import StateStore
-from sbmanager.modules.manager import Manager
+from sbctl.cli import run
+from sbctl.core.state_manager import StateStore
+from sbctl.modules.manager import Manager
 
 
 class CliWordingTests(unittest.TestCase):
@@ -91,7 +91,7 @@ class CliWordingTests(unittest.TestCase):
         deployment.restore.assert_not_called()
 
     def test_upgrade_cancellation_warns_and_does_not_upgrade(self):
-        with patch('sbmanager.system.kernel.upgrade') as upgrade:
+        with patch('sbctl.system.kernel.upgrade') as upgrade:
             _, prompts = self.run_menu(['8', '2', '1.14.4', 'no', '0', '0'], Mock())
         self.assertIn('连接可能短暂中断', prompts)
         self.assertIn('不加 v', prompts)
@@ -231,7 +231,7 @@ class CliWordingTests(unittest.TestCase):
         self.assertEqual('updated', profile['name'])
         self.assertEqual('other.example.com', profile['settings']['server'])
         self.assertTrue(profile['settings']['udp'])
-        with patch('sbmanager.cli.driver') as driver:
+        with patch('sbctl.cli.driver') as driver:
             driver.return_value.test_connection.return_value = {'note': '仅认证通过，未验证 UDP'}
             output, _ = self.run_menu(['3', '4', '1', '0', '0'])
             driver.return_value.test_connection.assert_called_once_with(profile)
@@ -259,7 +259,7 @@ class CliWordingTests(unittest.TestCase):
     def test_certificate_output_is_not_raw_json(self):
         result = {'domains': [{'domain': 'node.example', 'addresses': ['192.0.2.1']}],
                   'certificates': [{'file': 'node.crt', 'expires': 'Jan 1 2030'}]}
-        with patch('sbmanager.cli.inspect', return_value=result):
+        with patch('sbctl.cli.inspect', return_value=result):
             output, _ = self.run_menu(['5', '4', '0', '0'], Mock())
         self.assertIn('域名：node.example', output)
         self.assertIn('到期：Jan 1 2030', output)

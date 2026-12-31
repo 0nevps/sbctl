@@ -2,7 +2,7 @@
 import ipaddress
 import re
 import socket
-from sbmanager.security import ValidationError, text
+from sbctl.security import ValidationError, text
 
 
 def endpoint(values):

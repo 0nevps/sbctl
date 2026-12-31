@@ -7,11 +7,11 @@ Use `README.md`, `docs/INSTALLATION.md`, and `docs/USER_GUIDE.md` for project sc
 Current and planned layout:
 
 - `install.sh`: Bash installer; `main.py`: Python CLI entry point.
-- `sbmanager/core/`: state, configuration, routing, transactions, and backups.
-- `sbmanager/inbound/`: REALITY, Hysteria2, and VLESS WebSocket.
-- `sbmanager/egress/`: registry and protocol drivers, initially SOCKS5.
-- `sbmanager/modules/`: users, bindings, exports, and certificates.
-- `sbmanager/system/`: sing-box, systemd, networking, and logging.
+- `sbctl/core/`: state, configuration, routing, transactions, and backups.
+- `sbctl/inbound/`: REALITY, Hysteria2, and VLESS WebSocket.
+- `sbctl/egress/`: registry and protocol drivers, initially SOCKS5.
+- `sbctl/modules/`: users, bindings, exports, and certificates.
+- `sbctl/system/`: sing-box, systemd, networking, and logging.
 - `config/`, `tests/`, and `docs/`: defaults, tests, and documentation.
 
 ## Build, test, and development commands
@@ -21,7 +21,7 @@ Run the CLI and tests with Python 3. Validate installer syntax without executing
 - `bash -n install.sh`: check installer syntax without executing it.
 - `python3 main.py`: launch the CLI on a supported Linux host.
 - `python3 -m unittest discover -s tests -p 'test_*.py'`: run tests when available.
-- `sbmanager`: installed user-facing command.
+- `sbctl`: installed user-facing command.
 
 Test installation and service operations in disposable Debian/Ubuntu environments.
 
@@ -45,8 +45,8 @@ The default delivery target is `main`. Feature branches are temporary working br
 
 Install and update directly from this repository's `main` branch. Do not create project Git tags, GitHub Releases, or release attachments. The installer accepts only `OWNER/REPOSITORY`. Resolve `main` to its current commit through GitHub's `git/ref/heads/main` API, download complete source over HTTPS from `codeload.github.com/OWNER/REPO/tar.gz/COMMIT`, and validate archive contents before extraction.
 
-Fetch `install.sh` from `main`. Each invocation downloads current source and installs into a fresh directory under `/opt/sbmanager/builds/`, then switches `/opt/sbmanager/current`. Record the source commit in `.source-commit`; do not skip updates because a previous installation exists. No legacy installation layout compatibility is required. Continue downloading sing-box from its official GitHub Releases and verifying official digests. The supported sing-box range is 1.14.x.
+Fetch `install.sh` from `main`. Each invocation downloads current source and installs into a fresh directory under `/opt/sbctl/builds/`, then switches `/opt/sbctl/current`. Record the source commit in `.source-commit`; do not skip updates because a previous installation exists. No legacy installation layout compatibility is required. Continue downloading sing-box from its official GitHub Releases and verifying official digests. The supported sing-box range is 1.14.x.
 
-Installation must prepare dependencies automatically and expose `sbmanager`; upgrades must preserve data and support rollback. Open the main menu after installation when an interactive terminal is available; let users select nodes explicitly instead of configuring all nodes by default. Do not describe unverified behavior as verified.
+Installation must prepare dependencies automatically and expose `sbctl`; upgrades must preserve data and support rollback. Open the main menu after installation when an interactive terminal is available; let users select nodes explicitly instead of configuring all nodes by default. Do not describe unverified behavior as verified.
 
 Protect sensitive files with `0600` and directories with `0700`. Never commit credentials or log complete sharing links. Validate before applying configurations, block unsupported UDP, and delegate ACME to sing-box.

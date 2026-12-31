@@ -1,6 +1,6 @@
 """Business state operations, independent of service deployment."""
-from sbmanager.security import ValidationError, text, identifier, credential
-from sbmanager.egress.registry import driver
+from sbctl.security import ValidationError, text, identifier, credential
+from sbctl.egress.registry import driver
 
 PROTOCOLS = ('reality', 'hysteria2', 'cloudflare_ws', 'anytls', 'snell')
 
@@ -23,7 +23,7 @@ class Manager:
         self.store.update(change)
 
     def add_forward(self, values):
-        from sbmanager.core.forwarding import validate_forward
+        from sbctl.core.forwarding import validate_forward
         entry = {**validate_forward(values), 'id': identifier()}
         def change(state):
             state.setdefault('forwards', {})[entry['id']] = entry
@@ -31,7 +31,7 @@ class Manager:
         return self.store.update(change)
 
     def update_forward(self, forward_id, values):
-        from sbmanager.core.forwarding import validate_forward
+        from sbctl.core.forwarding import validate_forward
         entry = {**validate_forward(values), 'id': forward_id}
         def change(state):
             records = state.get('forwards', {})

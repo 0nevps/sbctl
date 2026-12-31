@@ -1,8 +1,8 @@
 """Shadowsocks outbound without plugins."""
 import base64
 import binascii
-from sbmanager.egress.drivers.common import endpoint, tcp_connection
-from sbmanager.security import ValidationError
+from sbctl.egress.drivers.common import endpoint, tcp_connection
+from sbctl.security import ValidationError
 
 METHODS = {'aes-128-gcm', 'aes-192-gcm', 'aes-256-gcm', 'chacha20-ietf-poly1305',
            'xchacha20-ietf-poly1305', '2022-blake3-aes-128-gcm',

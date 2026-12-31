@@ -1,7 +1,7 @@
 """Bounded subprocess interface. Configuration failures never echo secrets."""
 import re
 import subprocess
-from sbmanager.security import ValidationError
+from sbctl.security import ValidationError
 
 
 class SingBox:

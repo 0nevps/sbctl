@@ -8,18 +8,18 @@ import shutil
 import subprocess
 import tempfile
 
-from sbmanager.security import ValidationError
-from sbmanager.system import port_hopping
-from sbmanager.system.systemd import Systemd
+from sbctl.security import ValidationError
+from sbctl.system import port_hopping
+from sbctl.system.systemd import Systemd
 
 
-INSTALL_DIR = Path('/opt/sbmanager')
-DATA_DIR = Path('/var/lib/sbmanager')
-CONFIG_DIR = Path('/etc/sbmanager')
-COMMAND = Path('/usr/local/bin/sbmanager')
+INSTALL_DIR = Path('/opt/sbctl')
+DATA_DIR = Path('/var/lib/sbctl')
+CONFIG_DIR = Path('/etc/sbctl')
+COMMAND = Path('/usr/local/bin/sbctl')
 UNIT = Path('/etc/systemd/system') / Systemd.unit
 DROP_INS = UNIT.with_name(Systemd.unit + '.d')
-INSTALL_LOCK = Path('/run/sbmanager-install.lock')
+INSTALL_LOCK = Path('/run/sbctl-install.lock')
 DEFAULT_REPOSITORY = '0nevps/SING-BOX-MANAGER'
 
 
@@ -31,14 +31,14 @@ def update():
         raise ValidationError('安装来源仓库格式无效，已停止更新，请检查 .source-repository')
     # Keep the downloaded script separate from our working directory and let the
     # installer perform its own confirmation, locking, backups, and rollback.
-    with tempfile.TemporaryDirectory(prefix='sbmanager-update-') as directory:
+    with tempfile.TemporaryDirectory(prefix='sbctl-update-') as directory:
         script = Path(directory) / 'install.sh'
         subprocess.run(
             ['curl', '--proto', '=https', '--tlsv1.2', '--retry', '3', '-fsSL',
              f'https://raw.githubusercontent.com/{repository}/main/install.sh', '-o', str(script)],
             check=True, timeout=120)
         subprocess.run(['bash', str(script), repository], check=True,
-                       env={**os.environ, 'SBMANAGER_NO_MENU': '1'})
+                       env={**os.environ, 'SBCTL_NO_MENU': '1'})
     # Never continue using already imported modules after switching current.
     os.execv(str(COMMAND), [str(COMMAND)])
 

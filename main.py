@@ -1,4 +1,4 @@
-from sbmanager.app import main
+from sbctl.app import main
 
 if __name__ == '__main__':
     raise SystemExit(main())

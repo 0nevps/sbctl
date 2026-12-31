@@ -1,8 +1,8 @@
 """Validation and configuration for fixed-destination TCP/UDP forwarding."""
 import ipaddress
-from sbmanager.egress.drivers.common import endpoint
-from sbmanager.core.port_hopping import hop_range
-from sbmanager.security import PortInUse, ValidationError, text
+from sbctl.egress.drivers.common import endpoint
+from sbctl.core.port_hopping import hop_range
+from sbctl.security import PortInUse, ValidationError, text
 
 
 def validate_forward_listener(values):

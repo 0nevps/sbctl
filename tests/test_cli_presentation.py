@@ -6,7 +6,7 @@ import re
 import unittest
 from unittest.mock import Mock, mock_open, patch
 
-from sbmanager.cli import Cancelled, MENUS, ask, choose, main_status, run
+from sbctl.cli import BANNER, BANNER_TAGLINE, BANNER_WIDTH, Cancelled, MENUS, ask, choose, main_status, run
 
 
 class TerminalOutput(io.StringIO):
@@ -34,25 +34,29 @@ class CliPresentationTests(unittest.TestCase):
                          [label for _, label in options])
         for text in ('复制', 'ID', 'SOCKS5', '删除用户', 'users 是用户'):
             self.assertNotIn(text, output)
-        self.assertLessEqual(len(output.splitlines()), 36)
-        self.assertRegex(output, r'(?m)^│ +SING-BOX MANAGER · 主菜单 +│$')
+        self.assertLessEqual(len(output.splitlines()), 44)
+        for line in BANNER:
+            self.assertIn(line, output)
+        self.assertIn(BANNER_TAGLINE, output)
+        self.assertNotRegex(output, r'(?m)^│ +SBCTL · 主菜单 +│$')
+        self.assertLess(output.index(BANNER_TAGLINE), output.index('主机名'))
         self.assertLess(output.index('主机名'), output.index('── 业务配置 ──'))
         self.assertLess(output.index('sing-box 服务'), output.index('── 业务配置 ──'))
         self.assertEqual(['业务配置', '运行与维护', '系统设置'],
                          re.findall(r'^  ── (.+) ──$', output, re.MULTILINE))
 
     def test_menu_rules_are_short_on_wide_terminals(self):
-        with patch('sbmanager.cli.shutil.get_terminal_size', return_value=os.terminal_size((120, 24))):
+        with patch('sbctl.cli.shutil.get_terminal_size', return_value=os.terminal_size((120, 24))):
             output, _ = self.run_menu(['2', '0', '0'])
         rules = re.findall(r'^[╭╰─]+[╮╯─]*$', output, re.MULTILINE)
         self.assertTrue(rules)
-        self.assertTrue(all(len(rule) == 56 for rule in rules))
-        title = next(line for line in output.splitlines() if 'SING-BOX MANAGER' in line)
-        self.assertTrue(title.startswith('│') and title.endswith('│'))
+        self.assertTrue(all(len(rule) == BANNER_WIDTH for rule in rules))
+        submenu_title = next(line for line in output.splitlines() if '用户管理' in line and '│' in line)
+        self.assertTrue(submenu_title.startswith('│') and submenu_title.endswith('│'))
 
     def test_submenu_returns_to_main(self):
         output, _ = self.run_menu(['2', '0', '0'])
-        self.assertEqual(2, output.count('主菜单'))
+        self.assertEqual(2, output.count(BANNER_TAGLINE))
         self.assertRegex(output, r'(?m)^│ +用户管理 +│$')
         self.assertIn('\n   0) 返回\n', output)
         self.assertIn('删除用户', output)
@@ -73,7 +77,7 @@ class CliPresentationTests(unittest.TestCase):
         for section, (_, labels) in enumerate(MENUS, 1):
             for action in range(1, len(labels) + 1):
                 with self.subTest(section=section, action=action), contextlib.ExitStack() as stack:
-                    mocks = [stack.enter_context(patch('sbmanager.cli.' + name, return_value=None))
+                    mocks = [stack.enter_context(patch('sbctl.cli.' + name, return_value=None))
                              for name in handlers]
                     manager, engine, deployment = Mock(), Mock(), Mock()
                     stack.enter_context(patch('builtins.input',
@@ -96,8 +100,10 @@ class CliPresentationTests(unittest.TestCase):
 
     def test_terminal_uses_semantic_colors(self):
         output, prompts = self.run_menu(['2', '0', '0'], TerminalOutput())
-        self.assertIn('\x1b[1;36mSING-BOX MANAGER · 主菜单\x1b[0m', output)
-        self.assertIn('\x1b[90m╭' + '─' * 54 + '╮\x1b[0m', output)
+        self.assertIn(f'\x1b[32m{BANNER[0]}\x1b[0m', output)
+        self.assertIn(f'\x1b[32m  {BANNER_TAGLINE}\x1b[0m', output)
+        self.assertIn('\x1b[90m╭' + '─' * (BANNER_WIDTH - 2) + '╮\x1b[0m', output)
+        self.assertIn('\x1b[1;36m用户管理\x1b[0m', output)
         self.assertIn('\x1b[36m   1) \x1b[0m节点管理', output)
         self.assertIn('\x1b[31m删除用户\x1b[0m', output)
         self.assertIn('\x1b[33m取消节点权限\x1b[0m', output)
@@ -136,7 +142,7 @@ class CliPresentationTests(unittest.TestCase):
 
         output = io.StringIO()
         label = '很长的节点名称 · VLESS + REALITY + Vision · example.com:443'
-        with patch('sbmanager.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
+        with patch('sbctl.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
                 patch('builtins.input', return_value='1'), contextlib.redirect_stdout(output):
             self.assertEqual('node', choose('选择节点', [('node', label)]))
         for line in output.getvalue().splitlines():
@@ -148,7 +154,7 @@ class CliPresentationTests(unittest.TestCase):
     def test_only_main_menu_queries_live_status_without_reading_state(self):
         manager, deployment = Mock(), Mock()
         with patch('builtins.input', side_effect=['5', '0', '0']), \
-                patch('sbmanager.cli.bbr.enabled', return_value=False) as enabled, \
+                patch('sbctl.cli.bbr.enabled', return_value=False) as enabled, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, run(manager, Mock(), deployment))
         manager.store.read.assert_not_called()
@@ -161,11 +167,11 @@ class CliPresentationTests(unittest.TestCase):
         deployment.service.active.return_value = False
         output = TerminalOutput()
         with patch.dict(os.environ, {'TERM': 'xterm'}, clear=True), \
-                patch('sbmanager.cli.platform.node', return_value='vps-example'), \
-                patch('sbmanager.cli.platform.release', return_value='6.1.0-amd64'), \
-                patch('sbmanager.cli.platform.freedesktop_os_release', create=True,
+                patch('sbctl.cli.platform.node', return_value='vps-example'), \
+                patch('sbctl.cli.platform.release', return_value='6.1.0-amd64'), \
+                patch('sbctl.cli.platform.freedesktop_os_release', create=True,
                       return_value={'PRETTY_NAME': 'Debian GNU/Linux 12'}), \
-                patch('sbmanager.cli.bbr.enabled', return_value=True), \
+                patch('sbctl.cli.bbr.enabled', return_value=True), \
                 contextlib.redirect_stdout(output):
             main_status(deployment)
         text = output.getvalue()
@@ -177,9 +183,9 @@ class CliPresentationTests(unittest.TestCase):
         deployment.service.restart.assert_not_called()
 
     def test_host_information_failure_does_not_block_menu(self):
-        with patch('sbmanager.cli.platform.node', side_effect=OSError('unavailable')), \
-                patch('sbmanager.cli.platform.release', return_value=''), \
-                patch('sbmanager.cli.platform.freedesktop_os_release', create=True,
+        with patch('sbctl.cli.platform.node', side_effect=OSError('unavailable')), \
+                patch('sbctl.cli.platform.release', return_value=''), \
+                patch('sbctl.cli.platform.freedesktop_os_release', create=True,
                       side_effect=OSError('missing')):
             output, _ = self.run_menu(['0'])
         self.assertRegex(output, r'主机名\s+未知（读取失败）')
@@ -192,7 +198,7 @@ class CliPresentationTests(unittest.TestCase):
         for value in ('"Debian GNU/Linux 11 (bullseye)"',
                       "'Debian GNU/Linux 11 (bullseye)'", 'Debian'):
             with self.subTest(value=value), \
-                    patch('sbmanager.cli.platform', spec=['node', 'release']), \
+                    patch('sbctl.cli.platform', spec=['node', 'release']), \
                     patch('builtins.open', mock_open(read_data=(
                         '# distribution metadata\nNAME=Debian\nPRETTY_NAME=' + value + '\n'))) as source:
                 output, _ = self.run_menu(['0'])
@@ -203,7 +209,7 @@ class CliPresentationTests(unittest.TestCase):
     def test_python39_falls_back_to_vendor_os_release(self):
         source = mock_open(read_data='PRETTY_NAME="Debian GNU/Linux 11"\n')
         source.side_effect = [FileNotFoundError('missing'), source.return_value]
-        with patch('sbmanager.cli.platform', spec=['node', 'release']), \
+        with patch('sbctl.cli.platform', spec=['node', 'release']), \
                 patch('builtins.open', source):
             output, _ = self.run_menu(['0'])
         self.assertRegex(output, r'发行版\s+Debian GNU/Linux 11')
@@ -213,7 +219,7 @@ class CliPresentationTests(unittest.TestCase):
     def test_python39_distribution_read_failure_does_not_block_menu(self):
         for error in (FileNotFoundError('missing'), PermissionError('denied')):
             with self.subTest(error=error), \
-                    patch('sbmanager.cli.platform', spec=['node', 'release']), \
+                    patch('sbctl.cli.platform', spec=['node', 'release']), \
                     patch('builtins.open', side_effect=error):
                 output, _ = self.run_menu(['0'])
                 self.assertRegex(output, r'发行版\s+未知（读取失败）')
@@ -224,7 +230,7 @@ class CliPresentationTests(unittest.TestCase):
                                   ('PRETTY_NAME=""\n', '未知'),
                                   ('PRETTY_NAME="unterminated\n', '未知（读取失败）')):
             with self.subTest(content=content), \
-                    patch('sbmanager.cli.platform', spec=['node', 'release']), \
+                    patch('sbctl.cli.platform', spec=['node', 'release']), \
                     patch('builtins.open', mock_open(read_data=content)):
                 output, _ = self.run_menu(['0'])
                 self.assertRegex(output, r'发行版\s+' + re.escape(expected))
@@ -233,9 +239,9 @@ class CliPresentationTests(unittest.TestCase):
     def test_narrow_main_menu_wraps_host_information_and_title(self):
         import unicodedata
 
-        with patch('sbmanager.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
-                patch('sbmanager.cli.platform.node', return_value='vps-' + 'long-name-' * 8), \
-                patch('sbmanager.cli.platform.freedesktop_os_release', create=True,
+        with patch('sbctl.cli.shutil.get_terminal_size', return_value=os.terminal_size((24, 24))), \
+                patch('sbctl.cli.platform.node', return_value='vps-' + 'long-name-' * 8), \
+                patch('sbctl.cli.platform.freedesktop_os_release', create=True,
                       return_value={'PRETTY_NAME': 'Debian GNU/Linux 12 (bookworm)'}):
             output, _ = self.run_menu(['0'])
         for line in output.splitlines():
@@ -243,8 +249,15 @@ class CliPresentationTests(unittest.TestCase):
                         2 if unicodedata.east_asian_width(char) in 'WF' else 1 for char in line)
             self.assertLessEqual(width, 23)
         compact = ''.join(output.split())
-        self.assertIn('SING-BOXMANAGER·主菜单', compact)
+        self.assertIn('SBCTL·主菜单', compact)
+        self.assertNotIn(BANNER[0], output)
         self.assertIn('vps-' + 'long-name-' * 8, compact)
+
+    def test_medium_narrow_main_menu_falls_back_to_compact_box(self):
+        with patch('sbctl.cli.shutil.get_terminal_size', return_value=os.terminal_size((50, 24))):
+            output, _ = self.run_menu(['0'])
+        self.assertRegex(output, r'(?m)^│ +SBCTL · 主菜单 +│$')
+        self.assertNotIn(BANNER[0], output)
 
     def test_menu_prompt_is_inline_and_accepts_whitespace(self):
         with patch('builtins.input', return_value='  1  ') as reader, \

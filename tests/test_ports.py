@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock
 
-from sbmanager.modules.node_manager import ask_inbound_ports
-from sbmanager.security import ValidationError
+from sbctl.modules.node_manager import ask_inbound_ports
+from sbctl.security import ValidationError
 
 
 class PortPromptTests(unittest.TestCase):

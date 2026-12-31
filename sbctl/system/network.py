@@ -3,7 +3,7 @@ import errno
 import ipaddress
 import socket
 import urllib.request
-from sbmanager.security import PortInUse, ValidationError
+from sbctl.security import PortInUse, ValidationError
 
 
 def public_addresses():

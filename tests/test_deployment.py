@@ -5,13 +5,13 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.core.transaction_manager import Deployment, atomic_write, encode
-from sbmanager.modules.manager import Manager
-from sbmanager.modules.export_manager import export_user
-from sbmanager.security import ValidationError
-from sbmanager.system.singbox import SingBox
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.core.transaction_manager import Deployment, atomic_write, encode
+from sbctl.modules.manager import Manager
+from sbctl.modules.export_manager import export_user
+from sbctl.security import ValidationError
+from sbctl.system.singbox import SingBox
 
 
 class Engine:
@@ -78,7 +78,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(before, self.store.path.read_bytes())
 
     def test_failed_hopping_hook_restarts_with_restored_ranges(self):
-        from sbmanager.core.port_hopping import hopping_rules
+        from sbctl.core.port_hopping import hopping_rules
         from unittest.mock import patch
         iid = self.manager.add_inbound('hy', 'hysteria2')
         self.store.update(lambda state: state['inbounds'][iid].update(settings={
@@ -148,7 +148,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertTrue(self.store.read()['users'][self.user]['enabled'])
 
     def test_active_service_preflights_only_newly_added_listeners(self):
-        from sbmanager.modules.node_manager import configure
+        from sbctl.modules.node_manager import configure
         self.activate()
         probed = []
         self.service.preflight = lambda cfg: probed.append(cfg)

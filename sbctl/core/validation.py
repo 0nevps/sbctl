@@ -1,6 +1,6 @@
 """Reject malformed or inconsistent stored business state before it can be applied."""
-from sbmanager.modules.manager import PROTOCOLS
-from sbmanager.security import ValidationError
+from sbctl.modules.manager import PROTOCOLS
+from sbctl.security import ValidationError
 
 
 def validate_state(state):
@@ -13,8 +13,8 @@ def validate_state(state):
     for name in ('users', 'inbounds', 'egress', 'bindings'):
         if not isinstance(state.get(name), dict):
             raise ValidationError(f'保存的数据格式不正确（字段 {name}）。请保留原文件，使用有效备份恢复，不要手动删除数据')
-    from sbmanager.core.forwarding import validate_forwards
-    from sbmanager.core.port_hopping import hopping_rules
+    from sbctl.core.forwarding import validate_forwards
+    from sbctl.core.port_hopping import hopping_rules
     try:
         hopping_rules(state)
         validate_forwards(state)
@@ -41,7 +41,7 @@ def validate_state(state):
             if 'settings' in inbound and not isinstance(inbound['settings'], dict):
                 raise ValueError()
         for key, profile in state['egress'].items():
-            from sbmanager.egress.registry import driver
+            from sbctl.egress.registry import driver
             if profile['id'] != key:
                 raise ValueError()
             driver(profile['protocol']).validate(profile['settings'])

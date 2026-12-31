@@ -3,11 +3,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from sbmanager.core.port_hopping import hopping_rules
+from sbctl.core.port_hopping import hopping_rules
 
 
-TABLE = 'inet sbmanager_hy2'
-MARKER = Path('/run/sbmanager-hy2.active')
+TABLE = 'inet sbctl_hy2'
+MARKER = Path('/run/sbctl-hy2.active')
 
 
 def sync(ranges, marker=MARKER):
@@ -35,7 +35,7 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['clear']:
         sync([])
     elif sys.argv[1:] == ['apply']:
-        state_path = Path('/var/lib/sbmanager/state.json')
+        state_path = Path('/var/lib/sbctl/state.json')
         sync(hopping_rules(json.loads(state_path.read_text())) if state_path.exists() else [])
     else:
         sys.exit('expected apply or clear')

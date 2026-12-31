@@ -1,6 +1,6 @@
 """Per-user client configuration and sharing links; never export another user's secrets."""
 from urllib.parse import urlencode, quote
-from sbmanager.security import ValidationError
+from sbctl.security import ValidationError
 
 
 def export_user(state, user_id, inbound_id=None):

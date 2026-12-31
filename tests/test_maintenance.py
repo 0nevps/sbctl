@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import run
-from sbmanager.security import ValidationError
-from sbmanager.system import maintenance
+from sbctl.cli import BANNER_TAGLINE, run
+from sbctl.security import ValidationError
+from sbctl.system import maintenance
 
 
 class MaintenanceTests(unittest.TestCase):
@@ -19,11 +19,11 @@ class MaintenanceTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory())).resolve()
         for name, relative in (
-                ('INSTALL_DIR', 'opt/sbmanager'), ('DATA_DIR', 'var/lib/sbmanager'),
-                ('CONFIG_DIR', 'etc/sbmanager'), ('COMMAND', 'usr/local/bin/sbmanager'),
-                ('UNIT', 'etc/systemd/system/sbmanager-sing-box.service'),
-                ('DROP_INS', 'etc/systemd/system/sbmanager-sing-box.service.d'),
-                ('INSTALL_LOCK', 'run/sbmanager-install.lock')):
+                ('INSTALL_DIR', 'opt/sbctl'), ('DATA_DIR', 'var/lib/sbctl'),
+                ('CONFIG_DIR', 'etc/sbctl'), ('COMMAND', 'usr/local/bin/sbctl'),
+                ('UNIT', 'etc/systemd/system/sbctl-sing-box.service'),
+                ('DROP_INS', 'etc/systemd/system/sbctl-sing-box.service.d'),
+                ('INSTALL_LOCK', 'run/sbctl-install.lock')):
             value = self.root / relative
             value.parent.mkdir(parents=True, exist_ok=True)
             self.stack.enter_context(patch.object(maintenance, name, value))
@@ -48,7 +48,7 @@ class MaintenanceTests(unittest.TestCase):
         download, install = self.calls.call_args_list
         self.assertIn('https://raw.githubusercontent.com/owner/project/main/install.sh', download.args[0])
         self.assertEqual(['bash', download.args[0][-1], 'owner/project'], install.args[0])
-        self.assertEqual('1', install.kwargs['env']['SBMANAGER_NO_MENU'])
+        self.assertEqual('1', install.kwargs['env']['SBCTL_NO_MENU'])
         self.assertTrue(install.kwargs['check'])
         self.assertFalse(Path(download.args[0][-1]).exists())
         self.exec.assert_called_once_with(str(maintenance.COMMAND), [str(maintenance.COMMAND)])
@@ -188,8 +188,8 @@ class MaintenanceTests(unittest.TestCase):
 
     def test_kernel_upgrade_uses_install_lock_verifies_rollback_and_cleans_backup(self):
         import hashlib, io as _io, json as _json, tarfile as _tarfile
-        from sbmanager.core.state_manager import StateStore
-        from sbmanager.system import kernel
+        from sbctl.core.state_manager import StateStore
+        from sbctl.system import kernel
 
         binary = self.root / 'bin' / 'sing-box'
         binary.parent.mkdir()
@@ -270,7 +270,7 @@ class MaintenanceMenuTests(unittest.TestCase):
             output, _ = self.menu(['8', '3', 'y'])
         uninstall.assert_called_once_with()
         self.assertIn('已卸载', output)
-        self.assertEqual(1, output.count('主菜单'))
+        self.assertEqual(1, output.count(BANNER_TAGLINE))
 
     def test_uninstall_failure_is_not_reported_as_success(self):
         with patch.object(maintenance, 'uninstall', side_effect=OSError('stop failed')):

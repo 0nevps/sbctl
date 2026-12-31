@@ -6,16 +6,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sbmanager.cli import node_action
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.core.transaction_manager import Deployment
-from sbmanager.modules.certificate_manager import inspect
-from sbmanager.modules.export_manager import export_user
-from sbmanager.modules.manager import Manager
-from sbmanager.modules.node_manager import configure
-from sbmanager.security import ValidationError
-from sbmanager.system.network import inbound_listeners
+from sbctl.cli import node_action
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.core.transaction_manager import Deployment
+from sbctl.modules.certificate_manager import inspect
+from sbctl.modules.export_manager import export_user
+from sbctl.modules.manager import Manager
+from sbctl.modules.node_manager import configure
+from sbctl.security import ValidationError
+from sbctl.system.network import inbound_listeners
 from test_deployment import Engine, Service
 
 
@@ -36,7 +36,7 @@ class SnellTests(unittest.TestCase):
     def action(self, number, answers=()):
         output = io.StringIO()
         with patch('builtins.input', side_effect=answers), contextlib.redirect_stdout(output), \
-                patch('sbmanager.cli.network.public_addresses', return_value={'ipv4': '192.0.2.10'}):
+                patch('sbctl.cli.network.public_addresses', return_value={'ipv4': '192.0.2.10'}):
             node_action(number, self.manager, self.engine)
         return output.getvalue()
 

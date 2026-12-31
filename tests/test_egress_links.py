@@ -6,13 +6,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sbmanager.cli import Cancelled, MENUS, edit_egress, egress_action
-from sbmanager.core.config_builder import build
-from sbmanager.core.state_manager import StateStore
-from sbmanager.egress.links import parse_link
-from sbmanager.egress.registry import driver
-from sbmanager.modules.manager import Manager
-from sbmanager.security import ValidationError
+from sbctl.cli import Cancelled, MENUS, edit_egress, egress_action
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import StateStore
+from sbctl.egress.links import parse_link
+from sbctl.egress.registry import driver
+from sbctl.modules.manager import Manager
+from sbctl.security import ValidationError
 
 
 def b64(value):
@@ -125,7 +125,7 @@ class EgressLinkTests(unittest.TestCase):
         for protocol in ('http', 'ss'):
             link = 'http://host:8080' if protocol == 'http' else 'ss://aes-128-gcm:secret@host:8388'
             _, settings, _ = parse_link(link)
-            with patch('sbmanager.egress.drivers.common.socket.create_connection'):
+            with patch('sbctl.egress.drivers.common.socket.create_connection'):
                 result = driver(protocol).test_connection({'settings': settings})
             self.assertFalse(result['authenticated'])
             self.assertIn('未验证', result['note'])

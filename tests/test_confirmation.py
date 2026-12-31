@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import confirm, edit_egress
+from sbctl.cli import confirm, edit_egress
 
 
 class ConfirmationTests(unittest.TestCase):

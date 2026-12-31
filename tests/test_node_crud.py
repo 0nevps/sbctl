@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from sbmanager.cli import Cancelled, node_action
-from sbmanager.core.state_manager import StateStore
-from sbmanager.modules.manager import Manager
-from sbmanager.modules.node_manager import configure
+from sbctl.cli import Cancelled, node_action
+from sbctl.core.state_manager import StateStore
+from sbctl.modules.manager import Manager
+from sbctl.modules.node_manager import configure
 
 
 class NodeCrudTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class NodeCrudTests(unittest.TestCase):
         self.manager = Manager(self.store)
         self.engine = Mock()
         self.engine.keypair.return_value = ('private', 'public')
-        addresses = patch('sbmanager.system.network.public_addresses', return_value={})
+        addresses = patch('sbctl.system.network.public_addresses', return_value={})
         self.addresses = addresses.start()
         self.addCleanup(addresses.stop)
 
@@ -136,7 +136,7 @@ class NodeCrudTests(unittest.TestCase):
         self.assertEqual({}, self.store.read()['inbounds'])
 
     def test_hopping_round_trip_and_disable(self):
-        from sbmanager.modules.export_manager import export_user
+        from sbctl.modules.export_manager import export_user
         self.action(2, ['2', '', '', '2001:db8::1', 'node.example', '20000-30000'])
         iid = next(iter(self.store.read()['inbounds']))
         uid = self.manager.add_user('alice')
@@ -158,7 +158,7 @@ class NodeCrudTests(unittest.TestCase):
         self.assertNotIn('端口跳跃提示', self.action(1, []))
 
     def test_reality_add_asks_once_for_target_and_sni(self):
-        with patch('sbmanager.modules.node_manager.check_reality_target') as probe, \
+        with patch('sbctl.modules.node_manager.check_reality_target') as probe, \
              patch('builtins.input', side_effect=['1', '', '', 'node.example', 'target.example']) as reader, \
              contextlib.redirect_stdout(io.StringIO()):
             node_action(2, self.manager, self.engine)
@@ -171,7 +171,7 @@ class NodeCrudTests(unittest.TestCase):
         probe.assert_called_once_with('target.example', 'target.example', 443)
 
     def test_reality_edit_updates_both_fields_and_preserves_keys_and_grants(self):
-        with patch('sbmanager.modules.node_manager.check_reality_target') as probe:
+        with patch('sbctl.modules.node_manager.check_reality_target') as probe:
             self.action(2, ['1', '', '', 'node.example', 'target.example'])
             iid = next(iter(self.store.read()['inbounds']))
             uid = self.manager.add_user('user')
@@ -192,7 +192,7 @@ class NodeCrudTests(unittest.TestCase):
     def test_reality_existing_separate_values_change_only_on_save(self):
         values = dict(port=443, public_port=443, public_host='node.example',
                       handshake='192.0.2.1', server_name='target.example')
-        with patch('sbmanager.modules.node_manager.check_reality_target') as probe:
+        with patch('sbctl.modules.node_manager.check_reality_target') as probe:
             iid = configure(self.manager, self.engine, None, values, name='node', protocol='reality')
             before = self.store.path.read_bytes()
             with self.assertRaises(Cancelled):
@@ -205,7 +205,7 @@ class NodeCrudTests(unittest.TestCase):
         self.assertEqual('target.example', settings['server_name'])
 
     def test_reality_probe_failure_leaves_no_node(self):
-        with patch('sbmanager.modules.node_manager.check_reality_target', side_effect=ValueError('failed')):
+        with patch('sbctl.modules.node_manager.check_reality_target', side_effect=ValueError('failed')):
             with self.assertRaises(ValueError):
                 self.action(2, ['1', '', '', 'node.example', 'target.example'])
         self.assertEqual({}, self.store.read()['inbounds'])
@@ -247,11 +247,11 @@ class NodeCrudTests(unittest.TestCase):
         self.assertEqual(before['bindings'], state['bindings'])
 
     def test_view_links_match_export_and_exclude_disabled_users(self):
-        from sbmanager.modules.export_manager import export_user
+        from sbctl.modules.export_manager import export_user
         for protocol in ('reality', 'hysteria2', 'cloudflare_ws', 'anytls'):
             values = dict(port=443, public_port=443, public_host='2001:db8::1',
                           handshake='target.example', server_name='target.example', path='/test')
-            with patch('sbmanager.modules.node_manager.check_reality_target'):
+            with patch('sbctl.modules.node_manager.check_reality_target'):
                 iid = configure(self.manager, self.engine, None, values, name=protocol, protocol=protocol)
             uid = self.manager.add_user(protocol)
             self.manager.grant(uid, iid)
@@ -297,7 +297,7 @@ class NodeCrudTests(unittest.TestCase):
     def test_reality_edit_preserves_keys(self):
         values = dict(port=443, public_port=443, public_host='node.example',
                       handshake='target.example', server_name='target.example')
-        with patch('sbmanager.modules.node_manager.check_reality_target'):
+        with patch('sbctl.modules.node_manager.check_reality_target'):
             iid = configure(self.manager, self.engine, None, values, name='node', protocol='reality')
             before = self.store.read()['inbounds'][iid]['settings']
             configure(self.manager, self.engine, iid, values)
