@@ -43,13 +43,15 @@ class InstallerMenuTests(unittest.TestCase):
 
     def test_menu_update_can_skip_nested_menu_and_release_locks(self):
         function = self.function.replace('/usr/local/bin/sbctl', 'exit 99')
-        result = subprocess.run(
-            ['bash', '-c', function + '\nexec 8>/dev/null 9>/dev/null\n'
-             'SBCTL_NO_MENU=1 open_menu\n'
-             '[[ ! -e /dev/fd/8 && ! -e /dev/fd/9 ]]'],
-            capture_output=True, text=True, timeout=10)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual('', result.stdout)
+        for env_var in ('SBCTL_NO_MENU', 'SBMANAGER_NO_MENU'):
+            with self.subTest(env_var=env_var):
+                result = subprocess.run(
+                    ['bash', '-c', function + '\nexec 7>/dev/null 8>/dev/null 9>/dev/null\n'
+                     f'{env_var}=1 open_menu\n'
+                     '[[ ! -e /dev/fd/7 && ! -e /dev/fd/8 && ! -e /dev/fd/9 ]]'],
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual('', result.stdout)
 
     def test_installed_command_uses_service_entrypoint(self):
         wrapper = self.source.split("<<'WRAPPER'\n", 1)[1].split('\nWRAPPER', 1)[0]

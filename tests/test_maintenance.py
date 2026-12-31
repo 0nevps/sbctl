@@ -21,6 +21,7 @@ class MaintenanceTests(unittest.TestCase):
         for name, relative in (
                 ('INSTALL_DIR', 'opt/sbctl'), ('DATA_DIR', 'var/lib/sbctl'),
                 ('CONFIG_DIR', 'etc/sbctl'), ('COMMAND', 'usr/local/bin/sbctl'),
+                ('LEGACY_COMMAND', 'usr/local/bin/sbmanager'),
                 ('UNIT', 'etc/systemd/system/sbctl-sing-box.service'),
                 ('DROP_INS', 'etc/systemd/system/sbctl-sing-box.service.d'),
                 ('INSTALL_LOCK', 'run/sbctl-install.lock')):
@@ -55,9 +56,23 @@ class MaintenanceTests(unittest.TestCase):
         self.assertTrue((maintenance.DATA_DIR / 'managed-file').exists())
 
     def test_existing_install_without_metadata_uses_project_repository(self):
+        self.assertEqual('0nevps/sbctl', maintenance.DEFAULT_REPOSITORY)
         maintenance.update()
         self.assertIn(f'https://raw.githubusercontent.com/{maintenance.DEFAULT_REPOSITORY}/main/install.sh',
                       self.calls.call_args_list[0].args[0])
+
+    def test_uninstall_removes_legacy_command_symlink_only_when_pointing_to_sbctl(self):
+        maintenance.LEGACY_COMMAND.symlink_to(maintenance.COMMAND)
+        maintenance.uninstall()
+        self.assertFalse(maintenance.LEGACY_COMMAND.is_symlink())
+        self.assertFalse(maintenance.LEGACY_COMMAND.exists())
+
+        other = self.root / 'other-bin'
+        other.write_text('keep')
+        maintenance.LEGACY_COMMAND.symlink_to(other)
+        maintenance.uninstall()
+        self.assertTrue(maintenance.LEGACY_COMMAND.is_symlink())
+        self.assertEqual('keep', other.read_text())
 
     def test_invalid_repository_never_downloads_or_executes(self):
         self.metadata('owner/project/../../other')

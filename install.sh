@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 # Usage: bash install.sh OWNER/REPOSITORY
 repo=${1:-}
-[[ $# -eq 1 && "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Usage: bash install.sh OWNER/REPOSITORY (e.g. bash install.sh 0nevps/SING-BOX-MANAGER)' >&2; exit 1; }
+[[ $# -eq 1 && "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Usage: bash install.sh OWNER/REPOSITORY (e.g. bash install.sh 0nevps/sbctl)' >&2; exit 1; }
 [[ $(uname -s) == Linux && $EUID -eq 0 ]] || { echo 'Run this installer as root on a Linux VPS (use sudo for non-root users)' >&2; exit 1; }
 # shellcheck disable=SC1091
 source /etc/os-release
@@ -19,8 +19,8 @@ trap 'rm -rf "$tmp"' EXIT
 fetch() { curl --proto '=https' --tlsv1.2 --retry 3 -fsSL "$1" -o "$2"; }
 open_menu() {
     # The menu must not inherit installation locks or the curl pipeline's stdin.
-    exec 8>&- 9>&-
-    if [[ ${SBCTL_NO_MENU:-0} == 1 ]]; then return; fi
+    exec 7>&- 8>&- 9>&-
+    if [[ ${SBCTL_NO_MENU:-0} == 1 || ${SBMANAGER_NO_MENU:-0} == 1 ]]; then return; fi
     if ( : </dev/tty >/dev/tty ) 2>/dev/null; then
         /usr/local/bin/sbctl </dev/tty >/dev/tty
     else
@@ -78,12 +78,16 @@ download_source
 # Pin the default engine independently of the manager's main branch,
 # while preserving a newer 1.14.x sing-box previously upgraded by the user.
 engine_version=1.14.4
-if [[ -x /opt/sbctl/current/sing-box ]]; then
-    installed_version=$(python3 -I - "$engine_version" <<'VERSION'
+current_engine=/opt/sbctl/current/sing-box
+if [[ ! -x "$current_engine" && -x /opt/sbmanager/current/sing-box ]]; then
+    current_engine=/opt/sbmanager/current/sing-box
+fi
+if [[ -x "$current_engine" ]]; then
+    installed_version=$(python3 -I - "$engine_version" "$current_engine" <<'VERSION'
 import re, subprocess, sys
 pinned = tuple(int(part) for part in sys.argv[1].split('.'))
 try:
-    output = subprocess.run(['/opt/sbctl/current/sing-box', 'version'],
+    output = subprocess.run([sys.argv[2], 'version'],
                             capture_output=True, text=True, timeout=10, check=True).stdout
 except (OSError, subprocess.SubprocessError):
     output = ''
@@ -117,24 +121,51 @@ chmod 700 "$tmp/sing-box"
 mkdir -p /opt/sbctl/builds /var/lib/sbctl /etc/sbctl
 chmod 700 /var/lib/sbctl /etc/sbctl
 old=$(readlink /opt/sbctl/current || true)
+migrate_legacy=0
+if [[ -z "$old" && ! -f /var/lib/sbctl/state.json && ! -f /etc/sbctl/config.json ]]; then
+    if [[ -e /opt/sbmanager/current || -d /var/lib/sbmanager || -d /etc/sbmanager || -f /etc/systemd/system/sbmanager-sing-box.service ]]; then
+        migrate_legacy=1
+    fi
+fi
 if [[ -f /var/lib/sbctl/transaction.json ]]; then
     echo 'Previous change has not finished recovering; installation aborted. Run the existing sudo sbctl to recover automatically, inspect service logs on failure, and do not delete transaction.json' >&2
     exit 1
 fi
-python3 - /var/lib/sbctl/state.json <<'CHECK_STATE'
+if [[ $migrate_legacy -eq 1 ]]; then
+    if [[ -L /var/lib/sbmanager || -L /etc/sbmanager ]]; then
+        echo 'Legacy sbmanager data or config directory is a symlink; migration aborted' >&2
+        exit 1
+    fi
+    if [[ -f /var/lib/sbmanager/transaction.json ]]; then
+        echo 'Previous legacy sbmanager change has not finished recovering; migration aborted. Run sudo sbmanager to recover automatically, inspect service logs on failure, and do not delete transaction.json' >&2
+        exit 1
+    fi
+fi
+python3 - /var/lib/sbctl/state.json /var/lib/sbmanager/state.json "$migrate_legacy" <<'CHECK_STATE'
 import json,pathlib,sys
-p=pathlib.Path(sys.argv[1])
-if p.exists() and json.loads(p.read_text()).get('schema_version') != 1:
-    raise SystemExit('Incompatible existing state schema version; upgrade aborted. Keep your data, use a matching version, and do not edit state.json manually')
+paths = [pathlib.Path(sys.argv[1])]
+if sys.argv[3] == '1':
+    paths.append(pathlib.Path(sys.argv[2]))
+for p in paths:
+    if p.exists() and json.loads(p.read_text()).get('schema_version') != 1:
+        raise SystemExit('Incompatible existing state schema version; upgrade aborted. Keep your data, use a matching version, and do not edit state.json manually')
 CHECK_STATE
-if [[ -n "$old" ]]; then
+if [[ -n "$old" || $migrate_legacy -eq 1 ]]; then
     [[ -r /dev/tty ]] || { echo 'Upgrade requires interactive confirmation; log in over SSH and re-run the installer' >&2; exit 1; }
-    read -r -p "Update to main commit ${commit:0:12}? Active service will restart and connections may briefly drop. Confirm? [y/N]: " answer </dev/tty
+    action_label="Update to main commit ${commit:0:12}"
+    if [[ $migrate_legacy -eq 1 ]]; then
+        action_label="Migrate legacy sbmanager to sbctl (main commit ${commit:0:12})"
+    fi
+    read -r -p "$action_label? Active service will restart and connections may briefly drop. Confirm? [y/N]: " answer </dev/tty
     [[ "$answer" == [yY] ]] || exit 0
 fi
 # Do not run package installation concurrently with manager mutations.
 exec 8>/var/lib/sbctl/state.lock
 flock -x 8
+if [[ $migrate_legacy -eq 1 && -d /var/lib/sbmanager ]]; then
+    exec 7>/var/lib/sbmanager/state.lock
+    flock -x 7
+fi
 if [[ -f /etc/sbctl/config.json ]]; then
     "$tmp/sing-box" check -c /etc/sbctl/config.json
 fi
@@ -143,10 +174,19 @@ mkdir -p "$backup_dir"
 for source_file in /var/lib/sbctl/state.json /etc/sbctl/config.json /etc/systemd/system/sbctl-sing-box.service /usr/local/bin/sbctl; do
     if [[ -f "$source_file" ]]; then cp -p "$source_file" "$backup_dir/$(basename "$source_file")"; fi
 done
+if [[ $migrate_legacy -eq 1 ]]; then
+    mkdir -p "$backup_dir/legacy"
+    for source_file in /var/lib/sbmanager/state.json /etc/sbmanager/config.json /etc/systemd/system/sbmanager-sing-box.service /usr/local/bin/sbmanager; do
+        if [[ -f "$source_file" ]]; then cp -p "$source_file" "$backup_dir/legacy/$(basename "$source_file")"; fi
+    done
+fi
 was_active=0
 if systemctl is-active --quiet sbctl-sing-box.service; then was_active=1; fi
+legacy_was_active=0
+if [[ $migrate_legacy -eq 1 ]] && systemctl is-active --quiet sbmanager-sing-box.service; then legacy_was_active=1; fi
 created_state=0
 created_config=0
+migrated_data=0
 rollback_ready=1
 rollback_install() {
     result=$?
@@ -169,6 +209,9 @@ rollback_install() {
         if [[ $created_state -eq 1 ]]; then
             rm -f /var/lib/sbctl/state.json
         fi
+        if [[ $migrated_data -eq 1 ]]; then
+            rm -rf /var/lib/sbctl/acme /var/lib/sbctl/backups
+        fi
         if [[ -f "$backup_dir/sbctl" ]]; then
             cp -p "$backup_dir/sbctl" /usr/local/bin/sbctl
         else
@@ -176,6 +219,10 @@ rollback_install() {
         fi
         systemctl daemon-reload || true
         if [[ $was_active -eq 1 ]]; then systemctl restart sbctl-sing-box.service || true; fi
+        if [[ $legacy_was_active -eq 1 ]]; then
+            systemctl enable sbmanager-sing-box.service || true
+            systemctl restart sbmanager-sing-box.service || true
+        fi
         echo "Installation failed; attempted rollback to previous build, please verify service status. Backups are saved in $backup_dir; do not delete existing data" >&2
     fi
     rm -rf "$tmp"
@@ -211,7 +258,69 @@ LimitNOFILE=1048576
 WantedBy=multi-user.target
 UNIT
 should_start=$was_active
-if [[ ! -f /var/lib/sbctl/state.json && ! -f /etc/sbctl/config.json ]]; then
+if [[ $migrate_legacy -eq 1 ]]; then
+    created_state=1
+    created_config=1
+    migrated_data=1
+    should_start=$(python3 -I - /opt/sbctl/current /var/lib/sbmanager /var/lib/sbctl /etc/sbctl/config.json "$legacy_was_active" <<'MIGRATE_LEGACY'
+import json, pathlib, shutil, sys
+sys.path.insert(0, sys.argv[1])
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import empty_state
+from sbctl.core.transaction_manager import atomic_write, encode
+from sbctl.core.validation import validate_state
+from sbctl.security import ValidationError
+
+legacy_data = pathlib.Path(sys.argv[2])
+new_data = pathlib.Path(sys.argv[3])
+config_path = pathlib.Path(sys.argv[4])
+legacy_was_active = sys.argv[5] == '1'
+
+for sub in ('acme', 'backups'):
+    src = legacy_data / sub
+    dst = new_data / sub
+    if src.is_dir() and not src.is_symlink():
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst, symlinks=False)
+        dst.chmod(0o700)
+
+legacy_state_path = legacy_data / 'state.json'
+if legacy_state_path.is_symlink():
+    raise SystemExit('Legacy state.json is a symlink; migration aborted')
+state = json.loads(legacy_state_path.read_text(encoding='utf-8')) if legacy_state_path.is_file() else empty_state()
+validate_state(state)
+must_deploy = legacy_was_active or bool(state.get('deployed')) or (not state['inbounds'] and not state.get('forwards'))
+if must_deploy:
+    state['deployed'] = True
+    config = build(state, str(new_data / 'acme'))
+    atomic_write(config_path, encode(config))
+    config_path.chmod(0o600)
+    start_flag = '1'
+else:
+    try:
+        candidate = {**state, 'deployed': True}
+        config = build(candidate, str(new_data / 'acme'))
+        state = candidate
+        atomic_write(config_path, encode(config))
+        config_path.chmod(0o600)
+        start_flag = '1'
+    except ValidationError:
+        start_flag = '0'
+
+state_path = new_data / 'state.json'
+atomic_write(state_path, encode(state))
+state_path.chmod(0o600)
+print(start_flag)
+MIGRATE_LEGACY
+    )
+    if [[ -f /etc/sbctl/config.json ]]; then
+        /opt/sbctl/current/sing-box check -c /etc/sbctl/config.json
+    fi
+    systemctl disable --now sbmanager-sing-box.service || true
+    nft delete table inet sbmanager_hy2 2>/dev/null || true
+    rm -f /run/sbmanager-hy2.active
+elif [[ ! -f /var/lib/sbctl/state.json && ! -f /etc/sbctl/config.json ]]; then
     created_state=1
     created_config=1
     python3 -I - /opt/sbctl/current /var/lib/sbctl/state.json /etc/sbctl/config.json /var/lib/sbctl/acme <<'INIT_SERVICE'
@@ -240,6 +349,20 @@ if [[ $should_start -eq 1 ]]; then
     fi
 fi
 rollback_ready=0
+if [[ $migrate_legacy -eq 1 ]]; then
+    exec 7>&-
+    if [[ -f /etc/sysctl.d/99-sbmanager-bbr.conf && ! -L /etc/sysctl.d/99-sbmanager-bbr.conf && ! -e /etc/sysctl.d/99-sbctl-bbr.conf ]]; then
+        mv -f /etc/sysctl.d/99-sbmanager-bbr.conf /etc/sysctl.d/99-sbctl-bbr.conf || true
+    fi
+    rm -rf /etc/systemd/system/sbmanager-sing-box.service /etc/systemd/system/sbmanager-sing-box.service.d
+    systemctl daemon-reload || true
+    for legacy_path in /etc/sbmanager /opt/sbmanager /var/lib/sbmanager; do
+        if [[ -e "$legacy_path" && ! -L "$legacy_path" ]]; then
+            rm -rf "$legacy_path" || true
+        fi
+    done
+    ln -sfn /usr/local/bin/sbctl /usr/local/bin/sbmanager
+fi
 python3 -I - /opt/sbctl/builds /var/lib/sbctl/install-backups "$install_dir" "$old" <<'PRUNE' || true
 import pathlib, shutil, sys
 builds, backups = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])

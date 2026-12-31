@@ -11,7 +11,7 @@ An interactive terminal control panel for managing `sing-box` on a Linux VPS. Bu
 Run on a supported Linux VPS (resolves the current `main` commit directly from GitHub and validates the source archive without relying on project tags or releases):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/install.sh | sudo bash -s -- 0nevps/SING-BOX-MANAGER
+curl -fsSL https://raw.githubusercontent.com/0nevps/sbctl/main/install.sh | sudo bash -s -- 0nevps/sbctl
 ```
 
 > The installer prepares system dependencies, creates a `systemd` service, and writes to `/opt/sbctl`, `/var/lib/sbctl`, and `/etc/sbctl`. Review [install.sh](install.sh) before running.

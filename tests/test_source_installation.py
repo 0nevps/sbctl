@@ -227,6 +227,53 @@ class SourceInstallationTests(unittest.TestCase):
         self.assertIn('if [[ $created_config -eq 1 ]]; then', SOURCE)
         self.assertIn('if [[ $created_state -eq 1 ]]; then', SOURCE)
 
+    def test_installer_migrates_legacy_sbmanager_state_acme_and_backups(self):
+        snippet = SOURCE.split("<<'MIGRATE_LEGACY'\n", 1)[1].split('\nMIGRATE_LEGACY\n', 1)[0]
+        repo_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy_data = root / 'legacy'
+            new_data = root / 'new'
+            legacy_data.mkdir()
+            new_data.mkdir()
+            (legacy_data / 'acme').mkdir()
+            (legacy_data / 'acme' / 'node.crt').write_text('cert-data')
+            (legacy_data / 'backups').mkdir()
+            (legacy_data / 'backups' / '20260101T000000Z-000000000-deadbeef.json').write_text('{}')
+            legacy_state = {
+                'schema_version': 1,
+                'users': {'u1': {'id': 'u1', 'name': 'Alice', 'enabled': True, 'grants': {'n1': 'pw1'}}},
+                'inbounds': {'n1': {
+                    'id': 'n1', 'name': 'HY2', 'protocol': 'hysteria2',
+                    'settings': {'port': 443, 'public_port': 443,
+                                 'public_host': 'node.example', 'server_name': 'node.example'},
+                }},
+                'egress': {},
+                'bindings': {},
+                'deployed': True,
+            }
+            (legacy_data / 'state.json').write_text(json.dumps(legacy_state))
+            config_path = root / 'config.json'
+            result = subprocess.run(
+                ['python3', '-I', '-c', snippet, str(repo_root),
+                 str(legacy_data), str(new_data), str(config_path), '1'],
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual('1', result.stdout.strip())
+            migrated_state = json.loads((new_data / 'state.json').read_text())
+            migrated_config = json.loads(config_path.read_text())
+            self.assertEqual(legacy_state, migrated_state)
+            self.assertEqual(str(new_data / 'acme'),
+                             migrated_config['certificate_providers'][0]['data_directory'])
+            self.assertEqual('cert-data', (new_data / 'acme' / 'node.crt').read_text())
+            self.assertTrue((new_data / 'backups' / '20260101T000000Z-000000000-deadbeef.json').exists())
+            self.assertEqual(0o600, (new_data / 'state.json').stat().st_mode & 0o777)
+            self.assertEqual(0o600, config_path.stat().st_mode & 0o777)
+        self.assertIn('ln -sfn /usr/local/bin/sbctl /usr/local/bin/sbmanager', SOURCE)
+        self.assertIn('systemctl enable sbmanager-sing-box.service || true', SOURCE)
+        self.assertIn('nft delete table inet sbmanager_hy2 2>/dev/null || true', SOURCE)
+        self.assertIn('0nevps/sbctl', SOURCE)
+
     def test_workflow_pins_runner_compatible_with_python39(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/checks.yml').read_text()
         self.assertIn('runs-on: ubuntu-24.04', workflow)

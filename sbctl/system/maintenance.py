@@ -17,10 +17,11 @@ INSTALL_DIR = Path('/opt/sbctl')
 DATA_DIR = Path('/var/lib/sbctl')
 CONFIG_DIR = Path('/etc/sbctl')
 COMMAND = Path('/usr/local/bin/sbctl')
+LEGACY_COMMAND = Path('/usr/local/bin/sbmanager')
 UNIT = Path('/etc/systemd/system') / Systemd.unit
 DROP_INS = UNIT.with_name(Systemd.unit + '.d')
 INSTALL_LOCK = Path('/run/sbctl-install.lock')
-DEFAULT_REPOSITORY = '0nevps/SING-BOX-MANAGER'
+DEFAULT_REPOSITORY = '0nevps/sbctl'
 
 
 def update():
@@ -110,3 +111,5 @@ def _uninstall_files(paths):
     # Leave the command and builds available if deleting configuration/data fails.
     for path in paths[2:]:
         _remove(path)
+    if LEGACY_COMMAND.is_symlink() and os.readlink(LEGACY_COMMAND) == str(COMMAND):
+        LEGACY_COMMAND.unlink(missing_ok=True)
