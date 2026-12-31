@@ -1,4 +1,4 @@
-"""Upgrade to an explicitly selected 1.14.x official build, preserving rollback."""
+"""Upgrade to an explicit or latest stable 1.14.x official build, preserving rollback."""
 import hashlib
 import io
 import json
@@ -19,15 +19,43 @@ def download(url):
         return response.read(128 * 1024 * 1024)
 
 
-def upgrade(deployment, version):
-    if not re.fullmatch(r'1\.14\.\d+', version):
+def resolve_release(version=None):
+    """Resolve an explicit 1.14.x tag or the latest stable 1.14.x GitHub release."""
+    version = (version or '').strip()
+    if version:
+        if not re.fullmatch(r'1\.14\.\d+', version):
+            raise ValidationError('请填写完整的 sing-box 1.14.x 稳定版本号，例如 1.14.4，不要加 v')
+        release = json.loads(download(f'https://api.github.com/repos/SagerNet/sing-box/releases/tags/v{version}'))
+        if release.get('prerelease') or release.get('draft'):
+            raise ValidationError('这个 sing-box 版本是预发布版或草稿版，不能用于此升级。请选择稳定版本')
+        return version, release
+    latest = json.loads(download('https://api.github.com/repos/SagerNet/sing-box/releases/latest'))
+    if isinstance(latest, dict) and not latest.get('prerelease') and not latest.get('draft'):
+        match = re.fullmatch(r'v(1\.14\.\d+)', str(latest.get('tag_name', '')))
+        if match:
+            return match.group(1), latest
+    releases = json.loads(download('https://api.github.com/repos/SagerNet/sing-box/releases?per_page=100'))
+    candidates = []
+    for item in releases if isinstance(releases, list) else ():
+        if not isinstance(item, dict) or item.get('prerelease') or item.get('draft'):
+            continue
+        match = re.fullmatch(r'v1\.14\.(\d+)', str(item.get('tag_name', '')))
+        if match:
+            candidates.append((int(match.group(1)), f'1.14.{match.group(1)}', item))
+    if not candidates:
+        raise ValidationError('未找到可用的 sing-box 1.14.x 稳定版本，请手动指定版本号或检查网络后重试')
+    _, resolved, release = max(candidates, key=lambda entry: entry[0])
+    return resolved, release
+
+
+def upgrade(deployment, version=None):
+    version = (version or '').strip()
+    if version and not re.fullmatch(r'1\.14\.\d+', version):
         raise ValidationError('请填写完整的 sing-box 1.14.x 稳定版本号，例如 1.14.4，不要加 v')
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(platform.machine())
     if platform.system() != 'Linux' or arch is None:
         raise ValidationError('此升级功能只支持 Linux x86_64 或 aarch64 系统，请检查 VPS 的系统和 CPU 类型')
-    release = json.loads(download(f'https://api.github.com/repos/SagerNet/sing-box/releases/tags/v{version}'))
-    if release.get('prerelease') or release.get('draft'):
-        raise ValidationError('这个 sing-box 版本是预发布版或草稿版，不能用于此升级。请选择稳定版本')
+    version, release = resolve_release(version)
     name = f'sing-box-{version}-linux-{arch}'
     asset = next((a for a in release['assets'] if a['name'] == name + '.tar.gz'), None)
     if not asset or not asset.get('digest', '').startswith('sha256:'):
@@ -79,3 +107,4 @@ def upgrade(deployment, version):
         candidate.unlink(missing_ok=True)
         if not keep_backup:
             backup.unlink(missing_ok=True)
+    return version

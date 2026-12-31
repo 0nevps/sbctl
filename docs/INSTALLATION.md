@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/0nevps/SING-BOX-MANAGER/main/instal
 
 升级失败时，安装器会尝试恢复旧程序和原有服务设置。请检查服务状态和提示中的备份位置，不要把“尝试恢复”当作恢复成功的保证。
 
-只升级 sing-box 时，使用“8 更新与卸载 → 2 升级 sing-box”，填写明确的 1.14.x 版本；升级后的运行情况仍需检查。
+只升级 sing-box 时，使用“8 更新与卸载 → 2 升级 sing-box”，可填写明确的 1.14.x 版本或留空自动升级到最新 1.14.x 稳定版；升级后的运行情况仍需检查。
 
 ## 卸载
 

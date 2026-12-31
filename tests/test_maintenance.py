@@ -242,6 +242,68 @@ class MaintenanceTests(unittest.TestCase):
                 kernel.upgrade(deployment, '1.14.8')
         self.assertTrue(binary.with_name('sing-box.previous').exists())
 
+    def test_kernel_upgrade_without_version_uses_latest_stable_1_14(self):
+        import hashlib, io as _io, json as _json, tarfile as _tarfile
+        from sbctl.core.state_manager import StateStore
+        from sbctl.system import kernel
+
+        binary = self.root / 'bin' / 'sing-box'
+        binary.parent.mkdir()
+        binary.write_bytes(b'old-binary')
+        config_path = self.root / 'config.json'
+        config_path.write_text('{"inbounds": []}')
+        store = StateStore(self.root / 'store')
+
+        def make_tar(version, payload):
+            buf = _io.BytesIO()
+            with _tarfile.open(fileobj=buf, mode='w:gz') as archive:
+                info = _tarfile.TarInfo(f'sing-box-{version}-linux-amd64/sing-box')
+                info.size = len(payload)
+                archive.addfile(info, _io.BytesIO(payload))
+            return buf.getvalue()
+
+        tar_9 = make_tar('1.14.9', b'new-1.14.9')
+        latest_release = _json.dumps({
+            'tag_name': 'v1.14.9', 'prerelease': False, 'draft': False,
+            'assets': [{'name': 'sing-box-1.14.9-linux-amd64.tar.gz',
+                        'digest': 'sha256:' + hashlib.sha256(tar_9).hexdigest()}]
+        }).encode()
+        service = Mock()
+        service.active.return_value = True
+        deployment = Mock(store=store, config_path=config_path, service=service)
+        deployment.engine.binary = str(binary)
+
+        with patch.object(kernel, 'INSTALL_LOCK', maintenance.INSTALL_LOCK), \
+             patch.object(kernel.platform, 'system', return_value='Linux'), \
+             patch.object(kernel.platform, 'machine', return_value='x86_64'), \
+             patch.object(kernel, 'download', side_effect=[latest_release, tar_9]) as dl, \
+             patch.object(kernel, 'SingBox'):
+            self.assertEqual('1.14.9', kernel.upgrade(deployment))
+        self.assertEqual(b'new-1.14.9', binary.read_bytes())
+        self.assertEqual(
+            ['https://api.github.com/repos/SagerNet/sing-box/releases/latest',
+             'https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz'],
+            [call.args[0] for call in dl.call_args_list])
+
+        # Fallback when /releases/latest moves to 1.15.x: pick highest stable 1.14.x.
+        tar_12 = make_tar('1.14.12', b'new-1.14.12')
+        latest_15 = _json.dumps({'tag_name': 'v1.15.0', 'prerelease': False, 'draft': False, 'assets': []}).encode()
+        release_list = _json.dumps([
+            {'tag_name': 'v1.15.0', 'prerelease': False, 'draft': False, 'assets': []},
+            {'tag_name': 'v1.14.13', 'prerelease': True, 'draft': False, 'assets': []},
+            {'tag_name': 'v1.14.12', 'prerelease': False, 'draft': False,
+             'assets': [{'name': 'sing-box-1.14.12-linux-amd64.tar.gz',
+                         'digest': 'sha256:' + hashlib.sha256(tar_12).hexdigest()}]},
+            {'tag_name': 'v1.14.10', 'prerelease': False, 'draft': False, 'assets': []},
+        ]).encode()
+        with patch.object(kernel, 'INSTALL_LOCK', maintenance.INSTALL_LOCK), \
+             patch.object(kernel.platform, 'system', return_value='Linux'), \
+             patch.object(kernel.platform, 'machine', return_value='x86_64'), \
+             patch.object(kernel, 'download', side_effect=[latest_15, release_list, tar_12]), \
+             patch.object(kernel, 'SingBox'):
+            self.assertEqual('1.14.12', kernel.upgrade(deployment, ''))
+        self.assertEqual(b'new-1.14.12', binary.read_bytes())
+
 
 class MaintenanceMenuTests(unittest.TestCase):
     def menu(self, answers):
@@ -255,6 +317,20 @@ class MaintenanceMenuTests(unittest.TestCase):
             output, _ = self.menu(['8', '1', '0', '0'])
         update.assert_called_once_with()
         self.assertIn('更新管理程序', output)
+
+    def test_upgrade_menu_blank_version_upgrades_to_latest_and_zero_cancels(self):
+        with patch('sbctl.system.kernel.upgrade', return_value='1.14.9') as upgrade:
+            output, prompts = self.menu(['8', '2', '', 'y', '0', '0'])
+        upgrade.assert_called_once()
+        self.assertIsNone(upgrade.call_args.args[1])
+        self.assertIn('留空升级最新稳定版', prompts)
+        self.assertIn('最新 1.14.x 稳定版', prompts)
+        self.assertIn('sing-box 已升级至 1.14.9', output)
+
+        with patch('sbctl.system.kernel.upgrade') as upgrade:
+            _, prompts = self.menu(['8', '2', '0', '0', '0'])
+        upgrade.assert_not_called()
+        self.assertNotIn('确认？', prompts)
 
     def test_uninstall_cancel_does_not_remove_files(self):
         with patch.object(maintenance, 'uninstall') as uninstall:

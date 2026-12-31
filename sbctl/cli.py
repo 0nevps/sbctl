@@ -709,10 +709,13 @@ def maintenance_action(action, manager, deployment):
         update()
     elif action == 2:
         from sbctl.system.kernel import upgrade
-        version = ask('sing-box 版本（1.14.x，不加 v）')
-        if confirm('将替换 sing-box 程序；运行中的服务会重启，连接可能短暂中断。'):
-            upgrade(deployment, version)
-            message('sing-box 已升级')
+        version = ask('sing-box 版本（1.14.x，不加 v；留空升级最新稳定版，0 取消）')
+        if version == '0':
+            raise Cancelled
+        target = version or '最新 1.14.x 稳定版'
+        if confirm(f'将替换 sing-box 程序为 {target}；运行中的服务会重启，连接可能短暂中断。'):
+            upgraded = upgrade(deployment, version or None)
+            message(f'sing-box 已升级至 {upgraded}' if upgraded else 'sing-box 已升级')
     elif action == 3:
         from sbctl.system.maintenance import uninstall, uninstall_paths
         warning = ('卸载将停止并移除 sbctl-sing-box.service，永久删除以下路径，'
