@@ -145,6 +145,8 @@ for source_file in /var/lib/sbctl/state.json /etc/sbctl/config.json /etc/systemd
 done
 was_active=0
 if systemctl is-active --quiet sbctl-sing-box.service; then was_active=1; fi
+created_state=0
+created_config=0
 rollback_ready=1
 rollback_install() {
     result=$?
@@ -160,6 +162,12 @@ rollback_install() {
         else
             systemctl disable --now sbctl-sing-box.service || true
             rm -f /etc/systemd/system/sbctl-sing-box.service
+        fi
+        if [[ $created_config -eq 1 ]]; then
+            rm -f /etc/sbctl/config.json
+        fi
+        if [[ $created_state -eq 1 ]]; then
+            rm -f /var/lib/sbctl/state.json
         fi
         if [[ -f "$backup_dir/sbctl" ]]; then
             cp -p "$backup_dir/sbctl" /usr/local/bin/sbctl
@@ -202,9 +210,31 @@ LimitNOFILE=1048576
 [Install]
 WantedBy=multi-user.target
 UNIT
+should_start=$was_active
+if [[ ! -f /var/lib/sbctl/state.json && ! -f /etc/sbctl/config.json ]]; then
+    created_state=1
+    created_config=1
+    python3 -I - /opt/sbctl/current /var/lib/sbctl/state.json /etc/sbctl/config.json /var/lib/sbctl/acme <<'INIT_SERVICE'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from sbctl.core.config_builder import build
+from sbctl.core.state_manager import empty_state
+from sbctl.core.transaction_manager import atomic_write, encode
+
+state_path, config_path, acme_dir = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4]
+state = {**empty_state(), 'deployed': True}
+config = build(state, acme_dir)
+atomic_write(config_path, encode(config))
+config_path.chmod(0o600)
+atomic_write(state_path, encode(state))
+state_path.chmod(0o600)
+INIT_SERVICE
+    /opt/sbctl/current/sing-box check -c /etc/sbctl/config.json
+    should_start=1
+fi
 systemctl daemon-reload
 systemctl enable sbctl-sing-box.service
-if [[ $was_active -eq 1 ]]; then
+if [[ $should_start -eq 1 ]]; then
     if ! systemctl restart sbctl-sing-box.service || ! systemctl is-active --quiet sbctl-sing-box.service; then
         exit 1
     fi

@@ -147,6 +147,19 @@ class DeploymentTests(unittest.TestCase):
         with self.store.locked(): self.deployment.restore(name)
         self.assertTrue(self.store.read()['users'][self.user]['enabled'])
 
+    def test_deployed_empty_state_supports_mutations_and_deleting_last_node(self):
+        empty_store = StateStore(Path(self.temp.name) / 'fresh')
+        empty_manager = Manager(empty_store)
+        engine, service = Engine(), Service()
+        deployment = Deployment(empty_store, Path(self.temp.name) / 'fresh-config.json', engine, service)
+        empty_store.deployment = deployment
+        empty_store.update(lambda state: state.update(deployed=True))
+        self.assertTrue(service.running)
+        self.assertEqual([], json.loads(deployment.config_path.read_text())['inbounds'])
+        uid = empty_manager.add_user('Alice')
+        self.assertIn(uid, empty_store.read()['users'])
+        self.assertTrue(service.running)
+
     def test_active_service_preflights_only_newly_added_listeners(self):
         from sbctl.modules.node_manager import configure
         self.activate()

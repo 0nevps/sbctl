@@ -203,6 +203,30 @@ class SourceInstallationTests(unittest.TestCase):
             remaining_backups = sorted(p.name for p in backups.iterdir())
             self.assertEqual([f'2026120{idx}T000000Z-1' for idx in range(2, 7)], remaining_backups)
 
+    def test_installer_bootstraps_and_starts_service_on_fresh_install(self):
+        snippet = SOURCE.split("<<'INIT_SERVICE'\n", 1)[1].split('\nINIT_SERVICE\n', 1)[0]
+        repo_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state_path = root / 'state.json'
+            config_path = root / 'config.json'
+            result = subprocess.run(
+                ['python3', '-I', '-c', snippet, str(repo_root),
+                 str(state_path), str(config_path), str(root / 'acme')],
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            state = json.loads(state_path.read_text())
+            config = json.loads(config_path.read_text())
+            self.assertTrue(state['deployed'])
+            self.assertEqual(1, state['schema_version'])
+            self.assertEqual([], config['inbounds'])
+            self.assertEqual([{'type': 'direct', 'tag': 'direct'}], config['outbounds'])
+            self.assertEqual(0o600, state_path.stat().st_mode & 0o777)
+            self.assertEqual(0o600, config_path.stat().st_mode & 0o777)
+        self.assertIn('if [[ $should_start -eq 1 ]]; then', SOURCE)
+        self.assertIn('if [[ $created_config -eq 1 ]]; then', SOURCE)
+        self.assertIn('if [[ $created_state -eq 1 ]]; then', SOURCE)
+
     def test_workflow_pins_runner_compatible_with_python39(self):
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/checks.yml').read_text()
         self.assertIn('runs-on: ubuntu-24.04', workflow)

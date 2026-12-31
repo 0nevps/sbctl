@@ -661,7 +661,10 @@ def forward_action(action, manager):
                 break
             except PortInUse as error:
                 message(f'{error}。请重新输入监听端口，输入 0 取消', tone='warning')
-        message('转发已保存；首次使用请到“服务管理”检查配置并启动服务')
+        if manager.store.read().get('deployed'):
+            message('转发已保存并已生效')
+        else:
+            message('转发已保存；首次使用请到“服务管理”检查配置并启动服务')
     elif action == 4:
         key = choose('删除转发', ((key, f'{r["name"]} · {r["network"]} · [{r["listen"]}]:{r["listen_port"]}')
                                     for key, r in records.items()))

@@ -88,6 +88,6 @@ def build(state, acme_directory='/var/lib/sbctl/acme'):
     for node in build_forwards(state):
         config['inbounds'].append(node)
         config['route']['rules'].append({'inbound': [node['tag']], 'action': 'route', 'outbound': 'direct'})
-    if not config['inbounds'] and not state['inbounds'] and not (state.get('deployed') and 'forwards' in state):
+    if not config['inbounds'] and not state['inbounds'] and not state.get('deployed'):
         raise ValidationError('还没有可用的节点或端口转发。请先添加节点或端口转发规则')
     return config
